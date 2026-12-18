@@ -534,7 +534,25 @@
     if (t === 'historial') loadHistoryList();
     if (t === 'usuarios') loadTeam();
   }
+  // La guía se abre sola la primera vez que se usa el sistema en este navegador.
+  const GUIA_KEY = 'ibGuiaVista';
+  function firstGuide() {
+    let vista = true;
+    try { vista = !!localStorage.getItem(GUIA_KEY); localStorage.setItem(GUIA_KEY, '1'); } catch (e) { /* ignorar */ }
+    if (!vista) go('guia');
+  }
+  // Menú del engrane (arriba a la derecha): Configuración, Guía y Salir.
+  function gearOpen(open) {
+    $('#gearMenu').hidden = !open; $('#gearBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  $('#gearBtn').addEventListener('click', e => { e.stopPropagation(); gearOpen($('#gearMenu').hidden); });
+  document.addEventListener('click', e => { if (!e.target.closest('#gear')) gearOpen(false); });
+  $('#gearMenu').addEventListener('click', e => { if (e.target.closest('button')) gearOpen(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') gearOpen(false); });
+
   function updateNav() {
+    $('#gearBtn').classList.toggle('on', state.sec === 'config' || state.sec === 'guia');
+    document.querySelectorAll('#gearMenu [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === state.sec));
     document.querySelectorAll('#nav [data-go]').forEach(b => {
       b.classList.toggle('on', b.dataset.go === state.sec);
       const off = NEEDS_RESULT[b.dataset.go] && !state.result;
@@ -618,7 +636,7 @@
   }
 
   function showGate(msg, buttons) {
-    $('#gate').hidden = false; $('#app').hidden = true; $('#nav').hidden = true; $('#dlbar').hidden = true;
+    $('#gate').hidden = false; $('#app').hidden = true; $('#nav').hidden = true; $('#dlbar').hidden = true; $('#gear').hidden = true;
     $('#gateMsg').innerHTML = msg;
     ['#signIn', '#createTeam', '#signOut2', '#offline', '#mailBox'].forEach(s => { $(s).hidden = !buttons.includes(s); });
     // «Crear el equipo» solo se ofrece abriendo la página con #crear-equipo (el equipo ya existe).
@@ -634,12 +652,13 @@
     }
     if (C.role === 'sin-acceso') {
       $('#cloudUser').innerHTML = '<span class="dot off"></span>' + esc(C.user.email);
-      showGate('Entraste como <b>' + esc(C.user.email) + '</b>, pero ese correo todavía no está dado de alta. Pídele a un administrador que lo agregue en <b>Configuración → Usuarios</b>, exactamente así, y luego recarga esta página.', ['#signOut2']);
+      showGate('Entraste como <b>' + esc(C.user.email) + '</b>, pero ese correo todavía no está dado de alta. Pídele a un administrador que lo agregue en <b>⚙ → Configuración → Usuarios</b>, exactamente así, y luego recarga esta página.', ['#signOut2']);
       return;
     }
     state.cloud = true; state.admin = C.role === 'admin';
     renderWho();
-    $('#gate').hidden = true; $('#app').hidden = false; $('#nav').hidden = false;
+    $('#gate').hidden = true; $('#app').hidden = false; $('#nav').hidden = false; $('#gear').hidden = false;
+    firstGuide();
     go(location.hash.slice(1) || state.sec, true);
     renderConfig();
     if (state.result) renderResults();
@@ -799,7 +818,7 @@
       }
       msg.hidden = false; $('#mailSend').disabled = false;
     });
-    $('#offline').addEventListener('click', () => { $('#gate').hidden = true; $('#app').hidden = false; $('#nav').hidden = false; $('#cloudBox').hidden = true; updateNav(); });
+    $('#offline').addEventListener('click', () => { $('#gate').hidden = true; $('#app').hidden = false; $('#nav').hidden = false; $('#gear').hidden = false; $('#cloudBox').hidden = true; firstGuide(); updateNav(); });
     $('#saveHist').addEventListener('click', saveHistory);
     $('#histRefresh').addEventListener('click', loadHistoryList);
     $('#histList').addEventListener('click', async e => {

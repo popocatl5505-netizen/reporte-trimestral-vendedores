@@ -5,21 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Reporte Trimestral de Vendedores · Indiana Brokers</title>
   <meta name="description" content="Herramienta que procesa en el navegador los reportes de operaciones y altas de clientes y genera el reporte trimestral de vendedores con bonos en Excel.">
-  <link rel="icon" type="image/png" href="img/favicon.png?v=9">
-  <link rel="stylesheet" href="css/app.css?v=9">
+  <link rel="icon" type="image/png" href="img/favicon.png?v=10">
+  <link rel="stylesheet" href="css/app.css?v=10">
 </head>
 <body>
   <header class="top">
     <div class="brand">
-      <img class="brand-logo" src="img/indiana-logo.png?v=9" alt="Indiana Brokers &amp; Logistic, LLC">
+      <img class="brand-logo" src="img/indiana-logo.png?v=10" alt="Indiana Brokers &amp; Logistic, LLC">
       <span class="brand-div"></span>
       <h1>Reporte Trimestral de Vendedores</h1>
     </div>
     <div class="top-right">
       <div class="privacy" id="privacy">Los archivos se procesan en esta computadora. No se suben a ningún servidor.</div>
-      <div class="cloud" id="cloudBox" hidden>
-        <span id="cloudUser"></span>
-        <button class="ghost mini" id="signOut" hidden>Salir</button>
+      <div class="cloud">
+        <span id="cloudBox" hidden><span id="cloudUser"></span></span>
+        <div class="gear" id="gear" hidden>
+          <button class="gear-btn" id="gearBtn" title="Configuración, guía y salir" aria-label="Menú" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+          <div class="gear-menu" id="gearMenu" hidden>
+            <button data-go="config">Configuración</button>
+            <button data-go="guia">Guía paso a paso</button>
+            <button id="signOut" class="gear-out" hidden>Salir</button>
+          </div>
+        </div>
       </div>
     </div>
   </header>
@@ -30,8 +37,6 @@
       <button data-go="resultados"><span class="n">2</span>Resultados</button>
       <button data-go="revision"><span class="n">3</span>Revisión <span class="cnt" id="navPend" hidden></span></button>
       <span class="nav-sep"></span>
-      <button data-go="config">Configuración</button>
-      <button data-go="guia" class="nav-help">Guía paso a paso</button>
     </div>
   </nav>
 
@@ -39,7 +44,7 @@
     <div id="libStatus" class="notice" hidden></div>
 
     <section class="card gate" id="gate" hidden>
-      <img class="gate-logo" src="img/indiana-logo.png?v=9" alt="">
+      <img class="gate-logo" src="img/indiana-logo.png?v=10" alt="">
       <h2>Inicia sesión para usar el reporte</h2>
       <p class="hint" id="gateMsg">Conectando…</p>
       <div class="row gap">
@@ -205,7 +210,7 @@
         <li>
           <h3>Entra con tu correo</h3>
           <p>Abre el link del sistema. Si tu correo es de Gmail o Google, presiona <b>Entrar con Google</b>. Si es de Microsoft (Outlook, Hotmail o el de la empresa) u otro, escríbelo abajo y presiona <b>Enviarme el enlace</b>; abre el correo que te llega <b>en la misma computadora y navegador</b> y entras directo (revisa también Correo no deseado).</p>
-          <p>Tu correo tiene que estar dado de alta: si te sale «no tiene acceso», pídele a un administrador que te agregue en <i>Configuración → Usuarios</i> con ese mismo correo y recarga la página.</p>
+          <p>Tu correo tiene que estar dado de alta: si te sale «no tiene acceso», pídele a un administrador que te agregue en <i>⚙ → Configuración → Usuarios</i> con ese mismo correo y recarga la página.</p>
         </li>
         <li>
           <h3>Junta los Excel del periodo</h3>
@@ -244,12 +249,13 @@
         </li>
         <li>
           <h3>Guarda el trimestre en el historial</h3>
-          <p>Presiona <b>Guardar en historial</b>. Así cualquiera del equipo puede volver a abrirlo y descargar el mismo Excel en <i>Configuración → Historial</i> sin cargar los archivos otra vez. Si ese trimestre ya estaba guardado, te pide confirmar antes de reemplazarlo.</p>
+          <p>Presiona <b>Guardar en historial</b>. Así cualquiera del equipo puede volver a abrirlo y descargar el mismo Excel en <i>⚙ → Configuración → Historial</i> sin cargar los archivos otra vez. Si ese trimestre ya estaba guardado, te pide confirmar antes de reemplazarlo.</p>
         </li>
       </ol>
 
       <section class="card guide-admin">
-        <h3>Solo administradores · Configuración</h3>
+        <h3>Solo administradores · ⚙ → Configuración</h3>
+        <p class="hint">El engrane está arriba a la derecha; ahí también están esta guía y el botón para salir.</p>
         <ul>
           <li><b>Vendedores y bonos</b>: qué vendedores se miden, su nivel (Junior $15,000 o Senior $30,000 de meta trimestral) y las tasas de bono de Año 1 y Año 2. Hazlo antes de calcular.</li>
           <li><b>Usuarios</b>: agrega a alguien con su nombre y correo de Google, hazlo administrador o quítale el acceso. El propietario no se puede quitar.</li>
@@ -265,6 +271,11 @@
           <li><b>Un vendedor sale en $0</b>: revisa en Revisión → Clientes sin alta y Nombres unificados que sus clientes estén a su nombre.</li>
         </ul>
       </section>
+
+      <div class="actions">
+        <button class="primary big" data-go="calcular">Empezar: ir a Calcular</button>
+        <span class="hint">Puedes volver a esta guía cuando quieras desde el engrane ⚙.</span>
+      </div>
     </div>
   </main>
 
@@ -279,10 +290,10 @@
   <div id="busy" class="busy" hidden><div class="spinner"></div><div id="busyMsg">Procesando…</div></div>
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/firebase-config.js?v=9"></script>
-  <script src="js/cloud.js?v=9"></script>
-  <script src="js/engine.js?v=9"></script>
-  <script src="js/excel-export.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="js/firebase-config.js?v=10"></script>
+  <script src="js/cloud.js?v=10"></script>
+  <script src="js/engine.js?v=10"></script>
+  <script src="js/excel-export.js?v=10"></script>
+  <script src="js/app.js?v=10"></script>
 </body>
 </html>
