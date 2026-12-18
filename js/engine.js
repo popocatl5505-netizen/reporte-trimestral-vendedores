@@ -342,7 +342,8 @@
     return { ops, sinFecha: bad };
   }
 
-  function parseAltasSheets(sheets, fuente, fechaIssues) {
+  function parseAltasSheets(sheets, fuente, fechaIssues, decF) {
+    decF = decF || {};
     const out = [];
     for (const sh of sheets) {
       let h = -1, ix = null;
@@ -386,11 +387,24 @@
           facturado: col.facturado >= 0 ? parseMoney(row[col.facturado]) : 0,
           moneda: col.moneda >= 0 ? clean(row[col.moneda]) : ''
         };
-        const note = (campo, raw, date, nota) => fechaIssues.push({ where, cliente, campo, original: rawToText(raw), interpretada: date ? fmtDate(date) : '', nota });
-        if (a.kind === 'texto') note('Fecha de alta', a.raw, a.date, 'Venía como texto; se convirtió a fecha');
-        if (a.kind === 'invalida') note('Fecha de alta', a.raw, null, 'No se pudo leer la fecha');
-        if (p.kind === 'texto') note('1ra operación', p.raw, p.date, 'Venía como texto; se convirtió a fecha');
-        if (p.kind === 'invalida') note('1ra operación', p.raw, null, 'No se pudo leer la fecha');
+        // Cada aviso de fecha lleva un id estable (origen + campo + tipo + valor original) para
+        // recordar la decisión. Aceptar = se usa la fecha propuesta; Rechazar = se usa la alternativa
+        // descrita en siRechaza. note() devuelve true si el aviso está rechazado.
+        const note = (tipo, campo, raw, date, nota, siRechaza) => {
+          const original = rawToText(raw);
+          const id = [where, campo, tipo, original].join('|');
+          const decision = siRechaza ? (decF[id] || '') : (decF[id] === 'aceptar' ? 'aceptar' : '');
+          fechaIssues.push({ id, tipo, where, cliente, campo, original, interpretada: date ? fmtDate(date) : '', nota, siRechaza: siRechaza || '', decision });
+          return decision === 'rechazar';
+        };
+        if (a.kind === 'texto' && note('texto', 'Fecha de alta', a.raw, a.date, 'Venía como texto; se convirtió a fecha', 'La fecha de alta queda vacía')) e.fechaAlta = null;
+        if (a.kind === 'invalida') note('invalida', 'Fecha de alta', a.raw, null, 'No se pudo leer la fecha', '');
+        if (p.kind === 'texto' && note('texto', '1ra operación', p.raw, p.date, 'Venía como texto; se convirtió a fecha', 'La 1ra operación queda vacía (se usa la fecha de alta)')) e.primeraOp = null;
+        if (p.kind === 'invalida') note('invalida', '1ra operación', p.raw, null, 'No se pudo leer la fecha', '');
+        if (sheetYear && e.fechaAlta && e.fechaAlta.getUTCFullYear() !== sheetYear) {
+          const fix = utc(sheetYear, e.fechaAlta.getUTCMonth() + 1, e.fechaAlta.getUTCDate());
+          if (note('anio', 'Fecha de alta', col.alta >= 0 ? row[col.alta] : null, e.fechaAlta, 'El año no coincide con la hoja ' + sh.name.trim() + ' (se dejó tal cual; revisar)', 'Se usa ' + fmtDate(fix) + ' (año de la hoja)')) e.fechaAlta = fix;
+        }
         // Excel a veces voltea día/mes al capturar "07-04-2025" (lo guarda como 4-jul).
         if (p.kind === 'fecha' && e.primeraOp && e.fechaAlta) {
           const d = e.primeraOp.getUTCDate(), m = e.primeraOp.getUTCMonth() + 1;
@@ -398,16 +412,13 @@
             const sw = utc(e.primeraOp.getUTCFullYear(), d, m);
             const score = x => { const diff = (x - e.fechaAlta) / DAY; return diff >= -7 ? diff : 1000 - diff; };
             if (score(sw) < score(e.primeraOp) && Math.abs((sw - e.fechaAlta) / DAY) <= 120) {
-              note('1ra operación', p.raw, sw, 'Día y mes parecían volteados (' + fmtDate(e.primeraOp) + '); se usó ' + fmtDate(sw) + ' por cercanía con la fecha de alta');
-              e.primeraOp = sw;
+              const orig = e.primeraOp;
+              if (!note('volteada', '1ra operación', p.raw, sw, 'Día y mes parecían volteados (' + fmtDate(orig) + '); se usó ' + fmtDate(sw) + ' por cercanía con la fecha de alta', 'Se usa ' + fmtDate(orig) + ' como viene en el archivo')) e.primeraOp = sw;
             }
           }
         }
-        if (sheetYear && e.fechaAlta && e.fechaAlta.getUTCFullYear() !== sheetYear) {
-          note('Fecha de alta', col.alta >= 0 ? row[col.alta] : null, e.fechaAlta, 'El año no coincide con la hoja ' + sh.name.trim() + ' (se dejó tal cual; revisar)');
-        }
         if (e.primeraOp && e.fechaAlta && (e.fechaAlta - e.primeraOp) / DAY > 60) {
-          note('1ra operación', p.raw, e.primeraOp, 'La 1ra operación es más de 60 días anterior al alta (' + fmtDate(e.fechaAlta) + ')');
+          if (note('anterior', '1ra operación', p.raw, e.primeraOp, 'La 1ra operación es más de 60 días anterior al alta (' + fmtDate(e.fechaAlta) + ')', 'Se ignora la 1ra operación y se usa la fecha de alta ' + fmtDate(e.fechaAlta))) e.primeraOp = null;
         }
         e.fechaRef = e.primeraOp || e.fechaAlta || null;
         out.push(e);
@@ -518,7 +529,9 @@
     // La lista de vendedores no va en el código: se captura en la app o se importa
     // con «Importar configuración» (archivo .json que se comparte por fuera).
     vendedores: [],
-    decisiones: {},   // clave cliente → 'rechazar' para empates aproximados
+    decisiones: {},         // clave cliente → 'aceptar' | 'rechazar' para empates aproximados
+    decisionesFecha: {},    // id de aviso de fecha → 'aceptar' | 'rechazar'
+    decisionesPersona: {},  // nombre de vendedor (limpio) → 'aceptar' | 'rechazar' la unificación
     asignaciones: {}  // clave cliente → { vendedor, fecha (yyyy-mm-dd) } para clientes sin alta
   };
 
@@ -545,8 +558,8 @@
     const ejNames = [...new Set(ops.map(o => o.ejecutivoRaw).filter(Boolean))];
     const people = new PersonDirectory(ejNames);
     // nombres largos de la columna Vendedor se mapean a los ejecutivos
-    const altasEntries = parseAltasSheets(input.altas || [], 'altas', fechaIssues)
-      .concat(parseAltasSheets(input.resumen || [], 'resumen', fechaIssues));
+    const altasEntries = parseAltasSheets(input.altas || [], 'altas', fechaIssues, cfg.decisionesFecha)
+      .concat(parseAltasSheets(input.resumen || [], 'resumen', fechaIssues, cfg.decisionesFecha));
     const otrasEntries = parseAltasSheets(input.otras || [], 'otras', []);
     // personas que solo aparecen en altas: se agregan (primero los nombres más largos)
     const extraPeople = [...new Set(altasEntries.concat(otrasEntries).map(e => e.vendedorRaw).filter(Boolean))]
@@ -567,11 +580,18 @@
     for (const v of cfg.vendedores) if (!people.find(v.nombre)) people.add(personTokens(v.nombre).join(' '));
     const mapP = n => people.map(n);
 
-    for (const e of altasEntries) e.vendedor = mapP(e.vendedorRaw) || 'SIN VENDEDOR';
-    for (const e of otrasEntries) e.vendedor = mapP(e.vendedorRaw) || 'SIN VENDEDOR';
+    // Unificación de nombres de vendedor en altas: si se rechaza, el nombre se queda como viene.
+    const decP = cfg.decisionesPersona || {};
+    const mapAlta = r => {
+      if (!r) return '';
+      return decP[clean(r)] === 'rechazar' ? (personTokens(r).join(' ') || clean(r)) : mapP(r);
+    };
+    for (const e of altasEntries) e.vendedor = mapAlta(e.vendedorRaw) || 'SIN VENDEDOR';
+    for (const e of otrasEntries) e.vendedor = mapAlta(e.vendedorRaw) || 'SIN VENDEDOR';
     const personasMap = [...new Set(altasEntries.concat(otrasEntries).map(e => e.vendedorRaw).filter(Boolean))]
-      .map(r => ({ original: r, asignado: mapP(r) }))
-      .filter(x => clean(x.original) !== x.asignado)
+      .map(r => ({ clave: clean(r), original: r, asignado: mapP(r), decision: decP[clean(r)] || '' }))
+      .filter(x => x.asignado && x.clave !== x.asignado)
+      .map(x => Object.assign(x, { aceptado: x.decision !== 'rechazar', siRechaza: 'Se reporta como ' + (personTokens(x.original).join(' ') || x.clave) + ' (persona aparte)' }))
       .sort((a, b) => a.asignado.localeCompare(b.asignado));
 
     const idx = buildAltaIndex(altasEntries);
@@ -586,8 +606,9 @@
       const manual = cfg.asignaciones && cfg.asignaciones[ck];
       let m = matchClient(name, idx);
       if (m && m.metodo === 'aproximado') {
-        const rech = cfg.decisiones && cfg.decisiones[ck] === 'rechazar';
-        aproximados.push({ clave: ck, cliente: name, alta: m.alta.cliente, vendedor: m.alta.vendedor, where: m.alta.where, motivo: m.motivo, score: m.score, ops: opsCountByClient.get(name), aceptado: !rech });
+        const dec = (cfg.decisiones && cfg.decisiones[ck]) || '';
+        const rech = dec === 'rechazar';
+        aproximados.push({ clave: ck, cliente: name, alta: m.alta.cliente, vendedor: m.alta.vendedor, where: m.alta.where, motivo: m.motivo, score: m.score, ops: opsCountByClient.get(name), aceptado: !rech, decision: dec });
         if (rech) m = null;
       }
       if (manual && manual.vendedor && !m) {
@@ -707,6 +728,10 @@
         sinDatos: !mine.length && !otras.length
       };
     });
+    for (const p of personasMap) {
+      const v = vendedores.find(x => x.canon === p.asignado);
+      if (v) p.siRechaza += '. Ojo: sus clientes de altas dejan de contar para el bono de ' + v.nombre;
+    }
     for (const v of vendedores) if (v.sinDatos) avisos.push(v.nombre + ': no tiene operaciones en ' + period.label + ' ni facturación en otras empresas.');
 
     const totalAltas = altasPeriodo.length;

@@ -235,12 +235,32 @@
   function fileName() { const P = state.result.period; return 'REPORTE_TRIMESTRAL_VENTAS_Q' + P.quarter + '_' + P.year + '.xlsx'; }
 
   const TABS = [
-    { id: 'aprox', label: 'Empates por confirmar', count: R => R.revision.aproximados.length, warn: true },
+    { id: 'aprox', label: 'Empates por confirmar', count: R => R.revision.aproximados.filter(a => !a.decision).length, warn: true },
     { id: 'sin', label: 'Clientes sin alta', count: R => R.sinAlta.filter(s => s.opsQ > 0).length, warn: true },
-    { id: 'fechas', label: 'Fechas corregidas', count: R => R.revision.fechas.filter(f => !/texto/.test(f.nota)).length, warn: true },
+    { id: 'fechas', label: 'Fechas corregidas', count: R => R.revision.fechas.filter(f => f.tipo !== 'texto' && !f.decision).length, warn: true },
     { id: 'ejec', label: 'Todos los ejecutivos', count: R => R.porEjecutivo.length },
-    { id: 'personas', label: 'Nombres unificados', count: R => R.revision.personas.length }
+    { id: 'personas', label: 'Nombres unificados', count: R => R.revision.personas.filter(p => !p.decision).length, warn: true }
   ];
+
+  // Decisiones de revisión: dónde se guarda cada tipo dentro de la configuración.
+  const DEC_STORE = { aprox: 'decisiones', fecha: 'decisionesFecha', persona: 'decisionesPersona' };
+  const PEND_HINT = ' Lo pendiente se calcula con la propuesta del sistema, como si estuviera aceptado. Las decisiones se recuerdan para el siguiente trimestre.';
+
+  function decCell(kind, key, dec, conAlternativa) {
+    const k = esc(key);
+    const st = dec === 'aceptar' ? '<span class="st acc">Aceptado</span>' : dec === 'rechazar' ? '<span class="st rec">Rechazado</span>' : '<span class="st pend">Pendiente</span>';
+    const b = (val, cls, txt) => '<button class="' + cls + (dec === val ? ' on' : '') + '" data-decide="' + kind + '" data-key="' + k + '" data-val="' + val + '" title="' + (dec === val ? 'Clic otra vez para dejarlo pendiente' : '') + '">' + txt + '</button>';
+    return '<div class="dec">' + st + (conAlternativa === false ? b('aceptar', 'ok', 'Enterado') : b('aceptar', 'ok', 'Aceptar') + b('rechazar', 'no', 'Rechazar')) + '</div>';
+  }
+
+  // Barra con conteo y «aceptar todos los pendientes» de la lista visible.
+  function decBar(kind, rows, keyOf) {
+    const pend = rows.filter(r => !r.decision), acc = rows.filter(r => r.decision === 'aceptar').length, rec = rows.filter(r => r.decision === 'rechazar').length;
+    state.bulk = state.bulk || {};
+    state.bulk[kind] = pend.map(keyOf);
+    return '<div class="toolbar decbar"><span class="hint"><b>' + pend.length + '</b> pendiente(s) · ' + acc + ' aceptado(s) · ' + rec + ' rechazado(s)</span>' +
+      (pend.length ? '<button class="ghost mini" data-bulk="' + kind + '">Aceptar los ' + pend.length + ' pendientes</button>' : '') + '</div>';
+  }
 
   function renderTabs() {
     const R = state.result;
@@ -255,10 +275,10 @@
     const R = state.result, b = $('#tabBody');
     if (state.tab === 'aprox') {
       const rows = R.revision.aproximados;
-      b.innerHTML = '<p class="hint">Nombres de cliente que no son idénticos al reporte de altas pero se parecen. Si un empate está mal, recházalo y ese cliente se queda con el ejecutivo de la operación. La decisión se recuerda.</p>' +
-        (rows.length ? '<table class="data"><thead><tr><th>Cliente en operación</th><th>Cliente en altas</th><th>Vendedor</th><th>Motivo</th><th class="num-r">Ops</th><th>Decisión</th></tr></thead><tbody>' +
+      b.innerHTML = '<p class="hint">Nombres de cliente que no son idénticos al reporte de altas pero se parecen. <b>Aceptar</b>: el cliente cuenta para el vendedor de altas. <b>Rechazar</b>: no es el mismo cliente y se queda con el ejecutivo de la operación.' + PEND_HINT + '</p>' +
+        (rows.length ? decBar('aprox', rows, a => a.clave) + '<table class="data"><thead><tr><th>Cliente en operación</th><th>Cliente en altas</th><th>Vendedor</th><th>Motivo</th><th class="num-r">Ops</th><th>Decisión</th></tr></thead><tbody>' +
           rows.map(a => '<tr class="' + (a.aceptado ? '' : 'rej') + '"><td>' + esc(a.cliente) + '</td><td>' + esc(a.alta) + '</td><td>' + esc(a.vendedor) + '</td><td><span class="pill">' + esc(a.motivo) + '</span></td><td class="num-r">' + int(a.ops) + '</td>' +
-            '<td><button class="ghost mini" data-dec="' + esc(a.clave) + '">' + (a.aceptado ? 'Rechazar' : 'Aceptar') + '</button></td></tr>').join('') + '</tbody></table>'
+            '<td class="ns">' + decCell('aprox', a.clave, a.decision) + '</td></tr>').join('') + '</tbody></table>'
           : '<div class="empty">No hay empates aproximados.</div>');
     } else if (state.tab === 'sin') {
       const f = E.clean(state.filtroSin);
@@ -279,18 +299,22 @@
         '</tbody></table>';
     } else if (state.tab === 'fechas') {
       const all = R.revision.fechas;
-      const rows = state.soloImportantes ? all.filter(x => !/texto/.test(x.nota)) : all;
-      b.innerHTML = '<p class="hint">Fechas del reporte de altas que venían como texto («11-Enero-23», «7/Marzo/2024», «10-2-26») se convierten solas. Aquí se muestran también las que el sistema corrigió o que conviene revisar.</p>' +
-        '<div class="toolbar"><label class="check" style="margin:0"><input type="checkbox" id="soloImp"' + (state.soloImportantes ? ' checked' : '') + '> Solo correcciones y alertas (' + all.filter(x => !/texto/.test(x.nota)).length + ')</label><span class="hint">Total de fechas convertidas de texto: ' + all.filter(x => /texto/.test(x.nota)).length + '</span></div>' +
-        (rows.length ? '<table class="data"><thead><tr><th>Origen</th><th>Cliente</th><th>Campo</th><th>Valor original</th><th>Fecha usada</th><th>Nota</th></tr></thead><tbody>' +
-          rows.map(x => '<tr><td>' + esc(x.where) + '</td><td>' + esc(x.cliente) + '</td><td>' + esc(x.campo) + '</td><td>' + esc(x.original) + '</td><td>' + esc(x.interpretada) + '</td><td>' + (/texto/.test(x.nota) ? esc(x.nota) : '<span class="pill">' + esc(x.nota) + '</span>') + '</td></tr>').join('') + '</tbody></table>'
+      const rows = state.soloImportantes ? all.filter(x => x.tipo !== 'texto') : all;
+      b.innerHTML = '<p class="hint">Fechas del reporte de altas que venían como texto («11-Enero-23», «7/Marzo/2024», «10-2-26») se convierten solas; aquí también salen las que el sistema corrigió o que conviene revisar. <b>Aceptar</b>: se usa la fecha propuesta. <b>Rechazar</b>: se hace lo que dice la columna «Si rechazas».' + PEND_HINT + '</p>' +
+        '<div class="toolbar"><label class="check" style="margin:0"><input type="checkbox" id="soloImp"' + (state.soloImportantes ? ' checked' : '') + '> Solo correcciones y alertas (' + all.filter(x => x.tipo !== 'texto').length + ')</label><span class="hint">Total de fechas convertidas de texto: ' + all.filter(x => x.tipo === 'texto').length + '</span></div>' +
+        (rows.length ? decBar('fecha', rows, x => x.id) + '<table class="data"><thead><tr><th>Cliente</th><th>Campo</th><th>Valor original</th><th>Fecha propuesta</th><th>Nota</th><th>Si rechazas</th><th>Decisión</th></tr></thead><tbody>' +
+          rows.map(x => '<tr class="' + (x.decision === 'rechazar' ? 'rej' : '') + '"><td>' + esc(x.cliente) + '<div class="hint">' + esc(x.where) + '</div></td><td>' + esc(x.campo) + '</td><td>' + esc(x.original) + '</td><td>' + esc(x.interpretada) + '</td><td>' + (x.tipo === 'texto' ? esc(x.nota) : '<span class="pill">' + esc(x.nota) + '</span>') + '</td>' +
+            '<td class="ns hint">' + esc(x.siRechaza || 'No hay otra fecha que usar') + '</td><td class="ns">' + decCell('fecha', x.id, x.decision, !!x.siRechaza) + '</td></tr>').join('') + '</tbody></table>'
           : '<div class="empty">Nada que revisar.</div>');
     } else if (state.tab === 'ejec') {
       b.innerHTML = '<table class="data"><thead><tr><th>Ejecutivo</th><th class="num-r">Altas</th><th class="num-r">Iniciaron</th><th class="num-r">Ops</th><th class="num-r">Facturación</th><th class="num-r">Utilidad</th><th class="num-r">% Util.</th><th class="num-r">Ticket prom.</th></tr></thead><tbody>' +
         R.porEjecutivo.map(d => '<tr><td>' + esc(d.ejecutivo) + '</td><td class="num-r">' + d.altas + '</td><td class="num-r">' + d.iniciaron + '</td><td class="num-r">' + int(d.ops) + '</td><td class="num-r">' + money(d.facturacion) + '</td><td class="num-r">' + money(d.utilidad) + '</td><td class="num-r">' + pct(d.pctUtilidad) + '</td><td class="num-r">' + money(d.ticket) + '</td></tr>').join('') + '</tbody></table>';
     } else if (state.tab === 'personas') {
-      b.innerHTML = '<p class="hint">El mismo vendedor viene escrito distinto en cada archivo; así quedó unificado.</p><table class="data"><thead><tr><th>Como venía en altas</th><th>Se reporta como</th></tr></thead><tbody>' +
-        R.revision.personas.map(p => '<tr><td>' + esc(p.original) + '</td><td>' + esc(p.asignado) + '</td></tr>').join('') + '</tbody></table>';
+      const rows = R.revision.personas;
+      b.innerHTML = '<p class="hint">El mismo vendedor viene escrito distinto en cada archivo y el sistema lo unificó. <b>Aceptar</b>: es la misma persona. <b>Rechazar</b>: es otra persona y sus altas se reportan con el nombre como viene.' + PEND_HINT + '</p>' +
+        (rows.length ? decBar('persona', rows, p => p.clave) + '<table class="data"><thead><tr><th>Como venía en altas</th><th>Se reporta como</th><th>Si rechazas</th><th>Decisión</th></tr></thead><tbody>' +
+          rows.map(p => '<tr class="' + (p.aceptado ? '' : 'rej') + '"><td>' + esc(p.original) + '</td><td>' + esc(p.asignado) + '</td><td class="ns hint">' + esc(p.siRechaza) + '</td><td class="ns">' + decCell('persona', p.clave, p.decision) + '</td></tr>').join('') + '</tbody></table>'
+          : '<div class="empty">No hubo nombres que unificar.</div>');
     }
   }
 
@@ -374,7 +398,13 @@
         const data = JSON.parse(await file.text());
         if (!data || !Array.isArray(data.vendedores)) throw new Error('no tiene la lista de vendedores');
         const pick = {};
-        for (const k of ['vendedores', 'tasaAnio1', 'tasaAnio2', 'excluirCancelados', 'decisiones', 'asignaciones']) if (k in data) pick[k] = data[k];
+        for (const k of ['vendedores', 'tasaAnio1', 'tasaAnio2', 'excluirCancelados', 'decisiones', 'decisionesFecha', 'decisionesPersona', 'asignaciones']) if (k in data) pick[k] = data[k];
+        for (const k of ['decisiones', 'decisionesFecha', 'decisionesPersona']) {
+          if (!(k in pick)) continue;
+          const src = pick[k] && typeof pick[k] === 'object' ? pick[k] : {}, out = {};
+          for (const [kk, vv] of Object.entries(src)) if (vv === 'aceptar' || vv === 'rechazar') out[kk] = vv;
+          pick[k] = out;
+        }
         pick.vendedores = pick.vendedores.filter(x => x && x.nombre).map(x => ({
           nombre: String(x.nombre), nivel: x.nivel === 'Senior' ? 'Senior' : 'Junior',
           meta: +x.meta || 0, modoAnio1: x.modoAnio1 === 'flat' ? 'flat' : 'excedente'
@@ -394,7 +424,7 @@
         return;
       }
       delete b.dataset.armed; b.textContent = 'Restablecer';
-      const keep = { decisiones: state.cfg.decisiones, asignaciones: state.cfg.asignaciones };
+      const keep = { decisiones: state.cfg.decisiones, decisionesFecha: state.cfg.decisionesFecha, decisionesPersona: state.cfg.decisionesPersona, asignaciones: state.cfg.asignaciones };
       state.cfg = Object.assign(deep(E.DEFAULT_CONFIG), keep);
       renderConfig(); onConfigChange();
     });
@@ -405,11 +435,18 @@
     $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.tab = b.dataset.tab; renderTabs(); });
     $('#tabBody').addEventListener('click', e => {
       const t = e.target;
-      if (t.dataset.dec !== undefined) {
-        const k = t.dataset.dec;
-        state.cfg.decisiones = state.cfg.decisiones || {};
-        if (state.cfg.decisiones[k] === 'rechazar') delete state.cfg.decisiones[k]; else state.cfg.decisiones[k] = 'rechazar';
+      if (t.dataset.decide) {
+        const store = DEC_STORE[t.dataset.decide];
+        const m = state.cfg[store] = state.cfg[store] || {};
+        const k = t.dataset.key, v = t.dataset.val;
+        if (m[k] === v) delete m[k]; else m[k] = v;   // clic sobre la opción activa la deja pendiente
         saveCfg(); scheduleCalc(0);
+      } else if (t.dataset.bulk) {
+        const store = DEC_STORE[t.dataset.bulk];
+        const m = state.cfg[store] = state.cfg[store] || {};
+        const keys = (state.bulk && state.bulk[t.dataset.bulk]) || [];
+        for (const k of keys) m[k] = 'aceptar';
+        saveCfg(); toast(keys.length + ' aceptado(s).'); scheduleCalc(0);
       } else if (t.dataset.assign !== undefined) {
         const box = t.closest('.assign');
         const vend = box.querySelector('select').value;

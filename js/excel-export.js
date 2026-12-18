@@ -77,6 +77,13 @@
   }
   function widths(ws, arr) { arr.forEach((w, i) => { ws.getColumn(i + 2).width = w; }); }
   function jsDate(d) { return d ? new Date(d.getTime()) : null; }
+  function decTxt(d) { return d === 'aceptar' ? 'Aceptado' : d === 'rechazar' ? 'Rechazado' : 'Pendiente'; }
+  function decTag(c, d) {
+    if (d === 'aceptar' || d === 'rechazar') return siNo(c, d === 'aceptar' ? 'SI' : 'NO');
+    c.font = { bold: true, size: 10, color: { argb: 'FF667085' } };
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF1F6' } };
+    c.alignment = { horizontal: 'center', vertical: 'middle' };
+  }
   function siNo(c, v) {
     c.font = { bold: true, size: 10, color: { argb: v === 'SI' ? C.green : C.red } };
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: v === 'SI' ? C.greenSoft : C.redSoft } };
@@ -377,27 +384,31 @@
     header(wsRev, rr, 2, ['Cliente (operación)', 'Cliente en altas', 'Vendedor', 'Motivo', '# Ops', 'Decisión']); rr++;
     for (const a of R.revision.aproximados) {
       put(wsRev, rr, 2, a.cliente); put(wsRev, rr, 3, a.alta); put(wsRev, rr, 4, a.vendedor); put(wsRev, rr, 5, a.motivo);
-      put(wsRev, rr, 6, a.ops, FMT.int); siNo(put(wsRev, rr, 7, a.aceptado ? 'Aceptado' : 'Rechazado'), a.aceptado ? 'SI' : 'NO'); rr++;
+      put(wsRev, rr, 6, a.ops, FMT.int); decTag(put(wsRev, rr, 7, decTxt(a.decision)), a.decision); rr++;
     }
     rr += 2;
-    const fechas = R.revision.fechas.slice().sort((a, b) => (/texto/.test(a.nota) ? 1 : 0) - (/texto/.test(b.nota) ? 1 : 0));
-    section(wsRev, rr, 'FECHAS CONVERTIDAS O CORREGIDAS (' + fechas.length + ')', 7); rr++;
-    header(wsRev, rr, 2, ['Origen', 'Cliente', 'Campo', 'Valor original', 'Fecha usada', 'Nota']); rr++;
+    const fechas = R.revision.fechas.slice().sort((a, b) => (a.tipo === 'texto' ? 1 : 0) - (b.tipo === 'texto' ? 1 : 0));
+    section(wsRev, rr, 'FECHAS CONVERTIDAS O CORREGIDAS (' + fechas.length + ')', 8); rr++;
+    header(wsRev, rr, 2, ['Origen', 'Cliente', 'Campo', 'Valor original', 'Fecha propuesta', 'Nota', 'Decisión']); rr++;
     for (const x of fechas) {
       put(wsRev, rr, 2, x.where); put(wsRev, rr, 3, x.cliente); put(wsRev, rr, 4, x.campo); put(wsRev, rr, 5, x.original);
-      put(wsRev, rr, 6, x.interpretada); const n = put(wsRev, rr, 7, x.nota);
-      if (!/texto/.test(x.nota)) n.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: C.amberSoft } };
+      put(wsRev, rr, 6, x.interpretada); const n = put(wsRev, rr, 7, x.nota + (x.decision === 'rechazar' && x.siRechaza ? ' → Rechazada: ' + x.siRechaza : ''));
+      if (x.tipo !== 'texto') n.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: C.amberSoft } };
+      decTag(put(wsRev, rr, 8, decTxt(x.decision)), x.decision);
       rr++;
     }
     rr += 2;
     section(wsRev, rr, 'NOMBRES DE VENDEDOR UNIFICADOS (' + R.revision.personas.length + ')', 7); rr++;
-    header(wsRev, rr, 2, ['Como venía en altas', 'Se reporta como']); rr++;
-    for (const p of R.revision.personas) { put(wsRev, rr, 2, p.original); put(wsRev, rr, 3, p.asignado); rr++; }
+    header(wsRev, rr, 2, ['Como venía en altas', 'Se reporta como', 'Decisión']); rr++;
+    for (const p of R.revision.personas) {
+      put(wsRev, rr, 2, p.original); put(wsRev, rr, 3, p.aceptado ? p.asignado : p.siRechaza.split('. Ojo')[0].replace(/^Se reporta como /, ''));
+      decTag(put(wsRev, rr, 4, decTxt(p.decision)), p.decision); rr++;
+    }
     if (R.avisos.length) {
       rr += 2; section(wsRev, rr, 'AVISOS', 7); rr++;
       for (const a of R.avisos) { wsRev.getCell(rr, 2).value = '• ' + a; wsRev.getCell(rr, 2).font = { size: 10 }; rr++; }
     }
-    widths(wsRev, [40, 44, 28, 30, 14, 60]);
+    widths(wsRev, [40, 44, 28, 30, 16, 60, 13]);
 
     // ── Utilidad mensual ──
     const UM = R.utilidadMensual;

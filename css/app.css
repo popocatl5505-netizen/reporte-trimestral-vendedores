@@ -164,6 +164,17 @@ table.data th { text-align: left; font-size: 11.5px; color: var(--muted); text-t
 table.data td { padding: 7px 8px; border-bottom: 1px solid #f0f2f6; vertical-align: middle; }
 table.data tr.rej td { color: #98a2b3; text-decoration: line-through; }
 table.data tr.rej td:last-child { text-decoration: none; }
+table.data tr.rej td.ns { text-decoration: none; }
+.dec { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.dec button { font-size: 12px; padding: 4px 10px; border-radius: 7px; border: 1px solid #cfd6e3; background: #fff; color: var(--navy); }
+.dec button.ok:hover { background: var(--green-soft); }
+.dec button.no:hover { background: var(--red-soft); }
+.dec button.ok.on { background: var(--green); border-color: var(--green); color: #fff; }
+.dec button.no.on { background: var(--red); border-color: var(--red); color: #fff; }
+.st { font-size: 11px; padding: 2px 8px; border-radius: 99px; min-width: 66px; text-align: center; }
+.st.pend { background: #eef1f6; color: var(--muted); }
+.st.acc { background: var(--green-soft); color: var(--green); }
+.st.rec { background: var(--red-soft); color: var(--red); }
 .pill { font-size: 11.5px; padding: 2px 8px; border-radius: 99px; background: var(--amber-soft); color: var(--amber); white-space: nowrap; }
 .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
 .toolbar input[type=text] { min-width: 260px; }
@@ -185,3 +196,6 @@ table.data tr.rej td:last-child { text-decoration: none; }
 .avisos-list { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 6px; }
 .avisos-list li { background: var(--amber-soft); border: 1px solid #f1d58a; color: var(--amber); padding: 8px 12px; border-radius: 9px; font-size: 13px; }
 .empty { color: var(--muted); padding: 14px 4px; }
+/* revisión: que notas largas hagan salto de línea y la decisión siempre quepa */
+#tabBody table.data .pill { white-space: normal; display: inline-block; line-height: 1.35; border-radius: 8px; }
+#tabBody table.data td.ns.hint { min-width: 170px; max-width: 240px; }

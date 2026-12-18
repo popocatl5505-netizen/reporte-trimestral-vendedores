@@ -13,10 +13,17 @@ CÓMO SE USA
    vendedores, su nivel y su meta). Se queda guardado en tu navegador.
    También puedes capturarlos a mano con "+ Agregar vendedor".
    Elige año y trimestre, revisa metas y tasas, y presiona "Calcular reporte".
-4. Revisa las pestañas de "Revisión":
+4. Revisa las pestañas de "Revisión". Cada renglón tiene Aceptar / Rechazar
+   (clic otra vez sobre la opción marcada para dejarlo pendiente). Lo pendiente
+   se calcula con la propuesta del sistema. "Aceptar los N pendientes" acepta
+   de una vez lo que se ve en la lista.
      - Empates por confirmar: nombres de cliente parecidos pero no idénticos.
+       Rechazar = no es el mismo cliente; se queda con el ejecutivo de la operación.
      - Clientes sin alta: se pueden asignar a un vendedor (con fecha de alta opcional).
-     - Fechas corregidas: fechas escritas con letras o con día/mes volteados.
+     - Fechas corregidas: fechas escritas con letras, con día/mes volteados o
+       con alertas. La columna "Si rechazas" dice qué fecha se usa al rechazar.
+     - Nombres unificados: el mismo vendedor escrito distinto. Rechazar = es otra
+       persona (si es un vendedor medido, esas altas dejan de contar para su bono).
 5. "Descargar Excel" genera el reporte (Dashboard, Bonificación, una hoja por
    vendedor, Revisión de Datos, Utilidad Mensual y el detalle de operaciones).
 
