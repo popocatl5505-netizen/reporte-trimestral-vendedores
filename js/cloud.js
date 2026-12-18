@@ -31,6 +31,7 @@
     auth = A.getAuth(app);
     db = F.getFirestore(app);
     C.ready = true;
+    await finishLink(h);
     A.onAuthStateChanged(auth, async u => {
       unsub.forEach(f => f()); unsub = [];
       C.user = u; C.role = null;
@@ -55,6 +56,30 @@
     await A.signInWithPopup(auth, p);
   };
   C.signOut = () => A.signOut(auth);
+
+  // Entrada con enlace por correo (sirve para Microsoft/Outlook y cualquier otro correo).
+  const LINK_KEY = 'ibCorreoEnlace';
+  C.sendLink = async function (mail) {
+    await A.sendSignInLinkToEmail(auth, mail, { url: location.origin + location.pathname, handleCodeInApp: true });
+    try { localStorage.setItem(LINK_KEY, mail); } catch (e) { /* ignorar */ }
+  };
+  async function finishLink(h) {
+    const href = location.href;
+    if (!A.isSignInWithEmailLink(auth, href)) return;
+    history.replaceState(null, '', location.pathname + location.hash);
+    let mail = '';
+    try { mail = localStorage.getItem(LINK_KEY) || ''; } catch (e) { /* ignorar */ }
+    if (!mail) mail = (window.prompt('Para terminar de entrar, escribe el correo al que te llegó el enlace:') || '').trim();
+    if (!mail) return;
+    try {
+      await A.signInWithEmailLink(auth, mail, href);
+      try { localStorage.removeItem(LINK_KEY); } catch (e) { /* ignorar */ }
+    } catch (e) {
+      const code = e.code || '';
+      h.onError({ message: /invalid-action-code|expired/.test(code) ? 'el enlace ya se usó o caducó; pide uno nuevo.'
+        : /invalid-email/.test(code) ? 'ese correo no es al que se mandó el enlace.' : e.message });
+    }
+  }
 
   // Primera vez: quien entra se registra como administrador (las reglas solo lo permiten si no hay equipo).
   C.createTeam = async function () {

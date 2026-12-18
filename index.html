@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Reporte Trimestral de Vendedores · Indiana Brokers</title>
   <meta name="description" content="Herramienta que procesa en el navegador los reportes de operaciones y altas de clientes y genera el reporte trimestral de vendedores con bonos en Excel.">
-  <link rel="icon" type="image/png" href="img/favicon.png?v=8">
-  <link rel="stylesheet" href="css/app.css?v=8">
+  <link rel="icon" type="image/png" href="img/favicon.png?v=9">
+  <link rel="stylesheet" href="css/app.css?v=9">
 </head>
 <body>
   <header class="top">
     <div class="brand">
-      <img class="brand-logo" src="img/indiana-logo.png?v=8" alt="Indiana Brokers &amp; Logistic, LLC">
+      <img class="brand-logo" src="img/indiana-logo.png?v=9" alt="Indiana Brokers &amp; Logistic, LLC">
       <span class="brand-div"></span>
       <h1>Reporte Trimestral de Vendedores</h1>
     </div>
@@ -39,15 +39,24 @@
     <div id="libStatus" class="notice" hidden></div>
 
     <section class="card gate" id="gate" hidden>
-      <img class="gate-logo" src="img/indiana-logo.png?v=8" alt="">
+      <img class="gate-logo" src="img/indiana-logo.png?v=9" alt="">
       <h2>Inicia sesión para usar el reporte</h2>
       <p class="hint" id="gateMsg">Conectando…</p>
       <div class="row gap">
         <button class="primary" id="signIn" hidden>Entrar con Google</button>
-        <button class="ghost" id="createTeam" hidden>Crear el equipo (solo la primera vez)</button>
         <button class="ghost" id="signOut2" hidden>Usar otra cuenta</button>
         <button class="ghost" id="offline" hidden>Trabajar sin conexión</button>
       </div>
+      <div class="mailbox" id="mailBox" hidden>
+        <div class="or"><span>¿Tu correo es de Microsoft (Outlook, Hotmail, de la empresa) u otro?</span></div>
+        <p class="hint">Escríbelo y te mandamos un enlace para entrar, sin contraseña.</p>
+        <form class="row gap" id="mailForm">
+          <input type="email" id="mailAddr" placeholder="tu.correo@empresa.com" autocomplete="email" required>
+          <button class="ghost" id="mailSend" type="submit">Enviarme el enlace</button>
+        </form>
+        <p class="mail-msg" id="mailMsg" hidden></p>
+      </div>
+      <button class="link" id="createTeam" hidden>Crear el equipo (solo la primera vez que se usa el sistema)</button>
     </section>
 
     <div id="app">
@@ -194,8 +203,9 @@
 
       <ol class="guide">
         <li>
-          <h3>Entra con tu cuenta de Google</h3>
-          <p>Abre el link del sistema y presiona <b>Entrar con Google</b>. Usa el correo que el administrador dio de alta; si no te deja pasar, pídele que te agregue en <i>Configuración → Usuarios</i>.</p>
+          <h3>Entra con tu correo</h3>
+          <p>Abre el link del sistema. Si tu correo es de Gmail o Google, presiona <b>Entrar con Google</b>. Si es de Microsoft (Outlook, Hotmail o el de la empresa) u otro, escríbelo abajo y presiona <b>Enviarme el enlace</b>; abre el correo que te llega <b>en la misma computadora y navegador</b> y entras directo (revisa también Correo no deseado).</p>
+          <p>Tu correo tiene que estar dado de alta: si te sale «no tiene acceso», pídele a un administrador que te agregue en <i>Configuración → Usuarios</i> con ese mismo correo y recarga la página.</p>
         </li>
         <li>
           <h3>Junta los Excel del periodo</h3>
@@ -269,10 +279,10 @@
   <div id="busy" class="busy" hidden><div class="spinner"></div><div id="busyMsg">Procesando…</div></div>
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/firebase-config.js?v=8"></script>
-  <script src="js/cloud.js?v=8"></script>
-  <script src="js/engine.js?v=8"></script>
-  <script src="js/excel-export.js?v=8"></script>
-  <script src="js/app.js?v=8"></script>
+  <script src="js/firebase-config.js?v=9"></script>
+  <script src="js/cloud.js?v=9"></script>
+  <script src="js/engine.js?v=9"></script>
+  <script src="js/excel-export.js?v=9"></script>
+  <script src="js/app.js?v=9"></script>
 </body>
 </html>

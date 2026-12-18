@@ -620,19 +620,21 @@
   function showGate(msg, buttons) {
     $('#gate').hidden = false; $('#app').hidden = true; $('#nav').hidden = true; $('#dlbar').hidden = true;
     $('#gateMsg').innerHTML = msg;
-    ['#signIn', '#createTeam', '#signOut2', '#offline'].forEach(s => { $(s).hidden = !buttons.includes(s); });
+    ['#signIn', '#createTeam', '#signOut2', '#offline', '#mailBox'].forEach(s => { $(s).hidden = !buttons.includes(s); });
+    // «Crear el equipo» solo se ofrece abriendo la página con #crear-equipo (el equipo ya existe).
+    if (location.hash === '#crear-equipo' && buttons.includes('#signOut2')) $('#createTeam').hidden = false;
   }
   function onAuth(C) {
     state.cloud = false; state.admin = false; state.decInit = false; state.lastGeneral = null;
     const box = $('#cloudBox');
     box.hidden = !C.user; $('#signOut').hidden = !C.user;
     if (!C.user) {
-      showGate('Entra con la cuenta de Google que tu administrador dio de alta. Los Excel se siguen procesando en tu computadora.', ['#signIn']);
+      showGate('Entra con el correo que tu administrador dio de alta. Los Excel se siguen procesando en tu computadora.', ['#signIn', '#mailBox']);
       return;
     }
     if (C.role === 'sin-acceso') {
       $('#cloudUser').innerHTML = '<span class="dot off"></span>' + esc(C.user.email);
-      showGate('La cuenta <b>' + esc(C.user.email) + '</b> no tiene acceso. Pide a un administrador que agregue tu correo en «Equipo con acceso».', ['#signOut2', '#createTeam']);
+      showGate('Entraste como <b>' + esc(C.user.email) + '</b>, pero ese correo todavía no está dado de alta. Pídele a un administrador que lo agregue en <b>Configuración → Usuarios</b>, exactamente así, y luego recarga esta página.', ['#signOut2']);
       return;
     }
     state.cloud = true; state.admin = C.role === 'admin';
@@ -777,6 +779,25 @@
     $('#createTeam').addEventListener('click', async () => {
       try { await Cloud.createTeam(); toast('Equipo creado. Eres el propietario.'); location.reload(); }
       catch (e) { toast('Ya existe un equipo: pide a un administrador que agregue tu correo.', true); }
+    });
+    $('#mailForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const m = $('#mailAddr').value.trim().toLowerCase();
+      const msg = $('#mailMsg');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { toast('Escribe un correo válido.', true); return; }
+      $('#mailSend').disabled = true;
+      try {
+        await Cloud.sendLink(m);
+        msg.className = 'mail-msg ok';
+        msg.innerHTML = 'Listo: te mandamos un enlace a <b>' + esc(m) + '</b>. Ábrelo en <b>esta misma computadora y navegador</b>. Si no lo ves en unos minutos, revisa Correo no deseado.';
+      } catch (err) {
+        const c = err.code || '';
+        msg.className = 'mail-msg err';
+        msg.textContent = /operation-not-allowed/.test(c) ? 'La entrada por correo todavía no está activada. Avísale al administrador.'
+          : /quota|too-many/.test(c) ? 'Se mandaron demasiados enlaces hoy. Intenta más tarde o entra con Google.'
+          : 'No se pudo mandar el enlace: ' + err.message;
+      }
+      msg.hidden = false; $('#mailSend').disabled = false;
     });
     $('#offline').addEventListener('click', () => { $('#gate').hidden = true; $('#app').hidden = false; $('#nav').hidden = false; $('#cloudBox').hidden = true; updateNav(); });
     $('#saveHist').addEventListener('click', saveHistory);

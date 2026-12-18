@@ -271,3 +271,15 @@ input.tname { min-width: 200px; }
 .guide ul li { margin: 2px 0; }
 .guide-admin { border-left: 3px solid var(--gold); }
 .guide-tips { margin-top: 12px; }
+
+/* Entrada con enlace por correo */
+.mailbox { margin-top: 20px; }
+.mailbox .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; margin-bottom: 4px; }
+.mailbox .or::before, .mailbox .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.mailbox .or span { flex: none; max-width: 80%; text-align: center; }
+.mailbox form { margin-top: 8px; }
+.mailbox input { flex: 1; min-width: 220px; }
+.mail-msg { margin-top: 10px; font-size: 13px; padding: 9px 12px; border-radius: 8px; }
+.mail-msg.ok { background: var(--green-soft); color: var(--green); }
+.mail-msg.err { background: var(--red-soft); color: var(--red); }
+#createTeam { margin-top: 16px; }
