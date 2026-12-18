@@ -1,0 +1,6 @@
+# Nunca subir datos: los reportes y la configuración se comparten por fuera
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+configuracion*.json

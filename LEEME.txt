@@ -1,0 +1,44 @@
+REPORTE TRIMESTRAL DE VENDEDORES — INDIANA BROKERS
+==================================================
+
+CÓMO SE USA
+1. Abre index.html con doble clic (Chrome o Edge).
+2. Arrastra los Excel a la zona de carga (puedes soltar los 4 juntos):
+     - Reporte mensual IBL ................. requerido
+     - Altas de clientes Indiana Brokers ... requerido (hojas ALTAS 2022…)
+     - Resumen de altas de vendedores ...... opcional (gana en empates)
+     - Facturación otras empresas .......... opcional (Transport/Logis/Transfer)
+3. La primera vez, presiona "Importar configuración" y elige el archivo
+   configuracion-reporte-trimestral.json que te compartieron (trae los
+   vendedores, su nivel y su meta). Se queda guardado en tu navegador.
+   También puedes capturarlos a mano con "+ Agregar vendedor".
+   Elige año y trimestre, revisa metas y tasas, y presiona "Calcular reporte".
+4. Revisa las pestañas de "Revisión":
+     - Empates por confirmar: nombres de cliente parecidos pero no idénticos.
+     - Clientes sin alta: se pueden asignar a un vendedor (con fecha de alta opcional).
+     - Fechas corregidas: fechas escritas con letras o con día/mes volteados.
+5. "Descargar Excel" genera el reporte (Dashboard, Bonificación, una hoja por
+   vendedor, Revisión de Datos, Utilidad Mensual y el detalle de operaciones).
+
+REGLAS DEL CÁLCULO
+- El vendedor de cada cliente sale del reporte de ALTAS (si un cliente tiene
+  varias altas, cuenta la más reciente). Si no está en altas, se usa el
+  ejecutivo que trae la operación.
+- Año 1 = 1ra operación (o alta) dentro de los 12 meses previos al cierre del
+  trimestre; Año 2 = de 12 a 24 meses.
+- Meta trimestral sobre utilidad de clientes Año 1 (Junior $15,000 / Senior $30,000).
+- Bono Año 1 = tasa Año 1 × (utilidad Año 1 − meta), o × toda la utilidad si
+  el modo es "Flat". Bono Año 2 = tasa Año 2 × utilidad Año 2 si cumplió la
+  meta; si no, × (utilidad Año 2 − meta). Nunca negativo.
+- La facturación de otras empresas es informativa: el archivo solo trae el
+  total por cliente, sin utilidad ni fecha por factura.
+
+NOTAS
+- Los archivos se procesan en la computadora; no se suben a ningún lado.
+- Funciona sin internet: las librerías de Excel vienen en la carpeta lib/
+  (SheetJS 0.20.3 y ExcelJS 4.4.0). Copia siempre la carpeta completa.
+  Si faltara lib/, la app las intenta cargar de internet.
+- Metas, tasas, vendedores y decisiones de revisión se guardan en el navegador.
+  "Exportar configuración" las guarda en un .json para pasarlas a otra persona.
+- La lista de vendedores NO está en el código (la página es pública): se
+  comparte aparte con el archivo de configuración.
