@@ -16,11 +16,38 @@
         <h1>Reporte Trimestral de Vendedores</h1>
       </div>
     </div>
-    <div class="privacy">Los archivos se procesan en esta computadora. No se suben a ningún servidor.</div>
+    <div class="top-right">
+      <div class="privacy" id="privacy">Los archivos se procesan en esta computadora. No se suben a ningún servidor.</div>
+      <div class="cloud" id="cloudBox" hidden>
+        <span id="cloudUser"></span>
+        <button class="ghost mini light" id="signOut" hidden>Salir</button>
+      </div>
+    </div>
   </header>
 
   <main>
     <div id="libStatus" class="notice" hidden></div>
+
+    <section class="card gate" id="gate" hidden>
+      <h2>Inicia sesión para usar el reporte</h2>
+      <p class="hint" id="gateMsg">Conectando…</p>
+      <div class="row gap">
+        <button class="primary" id="signIn" hidden>Entrar con Google</button>
+        <button class="ghost" id="createTeam" hidden>Crear el equipo (solo la primera vez)</button>
+        <button class="ghost" id="signOut2" hidden>Usar otra cuenta</button>
+        <button class="ghost" id="offline" hidden>Trabajar sin conexión</button>
+      </div>
+    </section>
+
+    <div id="app">
+    <section class="card" id="histCard" hidden>
+      <div class="row between">
+        <h2>Historial de trimestres</h2>
+        <button class="ghost mini" id="histRefresh">Actualizar</button>
+      </div>
+      <p class="hint">Trimestres guardados por el equipo. Ábrelos para ver los resultados o descargar el mismo Excel, sin volver a cargar archivos.</p>
+      <div id="histList"></div>
+    </section>
 
     <section class="card" id="paso1">
       <h2><span class="num">1</span> Carga los archivos</h2>
@@ -74,6 +101,7 @@
         <button class="ghost" id="resetCfg" title="Regresa metas, tasas y vendedores a los valores iniciales">Restablecer</button>
       </div>
       <p class="hint" id="vendEmpty" hidden>Todavía no hay vendedores. Agrégalos o importa el archivo de configuración que te compartieron.</p>
+      <p class="hint" id="soloAdmin" hidden>Vendedores, metas y tasas los cambia un administrador. Se comparten con todo el equipo.</p>
     </section>
 
     <div class="actions">
@@ -82,6 +110,7 @@
     </div>
 
     <section id="resultados" hidden>
+      <div class="notice hist" id="histBanner" hidden></div>
       <div class="res-head">
         <h2 id="resTitle"></h2>
         <div id="resSub" class="hint"></div>
@@ -96,16 +125,32 @@
       <div class="tabs" id="tabs"></div>
       <div id="tabBody" class="card tabbody"></div>
     </section>
+
+    <section class="card" id="teamCard" hidden>
+      <h2>Equipo con acceso</h2>
+      <p class="hint">Solo estos correos de Google pueden entrar. Los administradores además cambian vendedores, metas y tasas, este equipo y pueden borrar trimestres del historial.</p>
+      <table class="data" id="teamTable"><thead><tr><th>Correo</th><th>Rol</th><th></th></tr></thead><tbody></tbody></table>
+      <div class="row gap" style="margin-top:10px">
+        <input type="email" id="teamEmail" placeholder="correo@gmail.com">
+        <button class="ghost" id="teamAdd">Agregar</button>
+      </div>
+    </section>
+    </div>
   </main>
 
   <div class="dlbar" id="dlbar" hidden>
     <div><strong id="dlName"></strong><div class="hint" id="dlInfo"></div></div>
-    <button class="primary" id="download">Descargar Excel</button>
+    <div class="row gap">
+      <button class="ghost" id="saveHist" hidden>Guardar en historial</button>
+      <button class="primary" id="download">Descargar Excel</button>
+    </div>
   </div>
 
   <div id="busy" class="busy" hidden><div class="spinner"></div><div id="busyMsg">Procesando…</div></div>
   <div id="toast" class="toast" hidden></div>
 
+  <script src="js/firebase-config.js"></script>
+  <script src="js/cloud.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/excel-export.js"></script>
   <script src="js/app.js"></script>

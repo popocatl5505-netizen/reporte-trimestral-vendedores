@@ -17,7 +17,15 @@
   ];
 
   const deep = o => JSON.parse(JSON.stringify(o));
-  const state = { files: {}, cfg: loadCfg(), result: null, tab: 'aprox', soloImportantes: true, filtroSin: '', calcTimer: null };
+  const state = {
+    files: {}, cfg: loadCfg(), result: null, tab: 'aprox', soloImportantes: true, filtroSin: '', calcTimer: null,
+    cloud: false, admin: false,      // sesión en la nube con acceso / con rol de administrador
+    lastGeneral: null, decInit: false,
+    view: null, live: null,          // trimestre del historial que se está viendo / cálculo actual guardado
+    historial: [], team: null
+  };
+  const Cloud = window.IBCloud;
+  const canEditGeneral = () => !state.cloud || state.admin;
 
   // ───────── utilidades ─────────
   const money = n => (n < 0 ? '-$' : '$') + Math.abs(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -147,17 +155,22 @@
     $('#tasa1').value = +(cfg.tasaAnio1 * 100).toFixed(4);
     $('#tasa2').value = +(cfg.tasaAnio2 * 100).toFixed(4);
     $('#excluirCanc').checked = !!cfg.excluirCancelados;
+    const ro = !canEditGeneral(), dis = ro ? ' disabled' : '';
     $('#vendTable tbody').innerHTML = cfg.vendedores.map((v, i) =>
       '<tr data-i="' + i + '">' +
-      '<td><input type="text" data-k="nombre" value="' + esc(v.nombre) + '"></td>' +
-      '<td><select data-k="nivel"><option' + (v.nivel === 'Junior' ? ' selected' : '') + '>Junior</option><option' + (v.nivel === 'Senior' ? ' selected' : '') + '>Senior</option></select></td>' +
-      '<td><div class="suffix"><span>$</span><input type="number" data-k="meta" step="500" min="0" value="' + (+v.meta) + '"></div></td>' +
-      '<td><select data-k="modoAnio1"><option value="excedente"' + (v.modoAnio1 !== 'flat' ? ' selected' : '') + '>Excedente sobre meta</option><option value="flat"' + (v.modoAnio1 === 'flat' ? ' selected' : '') + '>Flat (toda la utilidad)</option></select></td>' +
-      '<td><button class="x" title="Quitar" data-del="' + i + '">×</button></td></tr>').join('');
+      '<td><input type="text" data-k="nombre" value="' + esc(v.nombre) + '"' + dis + '></td>' +
+      '<td><select data-k="nivel"' + dis + '><option' + (v.nivel === 'Junior' ? ' selected' : '') + '>Junior</option><option' + (v.nivel === 'Senior' ? ' selected' : '') + '>Senior</option></select></td>' +
+      '<td><div class="suffix"><span>$</span><input type="number" data-k="meta" step="500" min="0" value="' + (+v.meta) + '"' + dis + '></div></td>' +
+      '<td><select data-k="modoAnio1"' + dis + '><option value="excedente"' + (v.modoAnio1 !== 'flat' ? ' selected' : '') + '>Excedente sobre meta</option><option value="flat"' + (v.modoAnio1 === 'flat' ? ' selected' : '') + '>Flat (toda la utilidad)</option></select></td>' +
+      '<td>' + (ro ? '' : '<button class="x" title="Quitar" data-del="' + i + '">×</button>') + '</td></tr>').join('');
     $('#vendEmpty').hidden = cfg.vendedores.length > 0;
+    $('#vendEmpty').textContent = ro ? 'Todavía no hay vendedores: un administrador debe capturarlos.' : 'Todavía no hay vendedores. Agrégalos o importa el archivo de configuración que te compartieron.';
+    ['#tasa1', '#tasa2', '#excluirCanc', '#addVend', '#resetCfg', '#importCfg'].forEach(sel => { $(sel).disabled = ro; });
+    $('#addVend').hidden = ro; $('#resetCfg').hidden = ro; $('#importCfg').parentElement.hidden = ro;
+    $('#soloAdmin').hidden = !(state.cloud && ro);
   }
 
-  function onConfigChange() { saveCfg(); if (state.result) scheduleCalc(350); }
+  function onConfigChange() { saveCfg(); pushGeneral(); if (state.result) scheduleCalc(350); }
 
   // ───────── cálculo ─────────
   function scheduleCalc(ms) {
@@ -174,8 +187,8 @@
         resumen: state.files.resumen ? state.files.resumen.sheets : [],
         otras: state.files.otras ? state.files.otras.sheets : []
       };
-      state.result = E.build(input, state.cfg);
-      renderResults();
+      const R = E.build(input, state.cfg);
+      if (state.view) state.live = R; else { state.result = R; renderResults(); }
     } catch (e) {
       console.error(e);
       toast('Error al calcular: ' + e.message, true);
@@ -187,6 +200,14 @@
   function renderResults() {
     const R = state.result, P = R.period, K = R.kpis;
     $('#resultados').hidden = false;
+    $('#resultados').classList.toggle('viewing', !!state.view);
+    const hb = $('#histBanner');
+    if (state.view) {
+      const v = state.view;
+      hb.hidden = false;
+      hb.innerHTML = '<span>Estás viendo el <b>historial de ' + esc(v.label || v.id) + '</b>, guardado por ' + esc(v.guardadoPor || '—') + ' el ' + esc(fmtTs(v.guardado)) + '. Aquí no se cambian decisiones.</span><button class="ghost mini" id="histBack">' + (state.live ? 'Volver al cálculo actual' : 'Cerrar historial') + '</button>';
+    } else hb.hidden = true;
+    $('#saveHist').hidden = !(state.cloud && !state.view);
     $('#resTitle').textContent = 'Resultados ' + P.label + ' · ' + P.mesesLabel;
     $('#resSub').textContent = 'Reporte mensual: ' + int(R.rangoDatos.operaciones) + ' operaciones del ' + E.fmtDate(R.rangoDatos.desde) + ' al ' + E.fmtDate(R.rangoDatos.hasta) + '.';
     $('#avisos').innerHTML = R.avisos.length ? '<ul class="avisos-list">' + R.avisos.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul>' : '';
@@ -411,6 +432,7 @@
         }));
         Object.assign(state.cfg, pick);
         renderConfig(); onConfigChange();
+        if (state.cloud) for (const st of Object.keys(DEC_GRUPO)) if (pick[st]) pushDec(st, pick[st]);
         toast('Configuración importada: ' + state.cfg.vendedores.length + ' vendedor(es).');
       } catch (err) {
         toast('No se pudo importar el archivo: ' + err.message, true);
@@ -429,33 +451,39 @@
       renderConfig(); onConfigChange();
     });
 
-    $('#calc').addEventListener('click', () => { state.cfg.vendedores = state.cfg.vendedores.filter(v => v.nombre.trim()); renderConfig(); saveCfg(); calc().then(() => $('#resultados').scrollIntoView({ behavior: 'smooth' })); });
+    $('#calc').addEventListener('click', () => { if (canEditGeneral()) state.cfg.vendedores = state.cfg.vendedores.filter(v => v.nombre.trim()); renderConfig(); saveCfg(); pushGeneral(); calc().then(() => $('#resultados').scrollIntoView({ behavior: 'smooth' })); });
     $('#download').addEventListener('click', download);
 
     $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.tab = b.dataset.tab; renderTabs(); });
     $('#tabBody').addEventListener('click', e => {
       const t = e.target;
+      if (state.view && (t.dataset.decide || t.dataset.bulk || t.dataset.assign !== undefined || t.dataset.unassign !== undefined)) return;
       if (t.dataset.decide) {
         const store = DEC_STORE[t.dataset.decide];
         const m = state.cfg[store] = state.cfg[store] || {};
         const k = t.dataset.key, v = t.dataset.val;
         if (m[k] === v) delete m[k]; else m[k] = v;   // clic sobre la opción activa la deja pendiente
+        pushDec(store, { [k]: m[k] || null });
         saveCfg(); scheduleCalc(0);
       } else if (t.dataset.bulk) {
         const store = DEC_STORE[t.dataset.bulk];
         const m = state.cfg[store] = state.cfg[store] || {};
         const keys = (state.bulk && state.bulk[t.dataset.bulk]) || [];
-        for (const k of keys) m[k] = 'aceptar';
+        const cambios = {};
+        for (const k of keys) { m[k] = 'aceptar'; cambios[k] = 'aceptar'; }
+        pushDec(store, cambios);
         saveCfg(); toast(keys.length + ' aceptado(s).'); scheduleCalc(0);
       } else if (t.dataset.assign !== undefined) {
         const box = t.closest('.assign');
         const vend = box.querySelector('select').value;
         if (!vend) { toast('Elige a qué vendedor asignarlo.', true); return; }
         state.cfg.asignaciones = state.cfg.asignaciones || {};
-        state.cfg.asignaciones[box.dataset.clave] = { vendedor: vend, fecha: box.querySelector('input').value || '', cliente: box.dataset.cliente };
+        const asig = { vendedor: vend, fecha: box.querySelector('input').value || '', cliente: box.dataset.cliente };
+        state.cfg.asignaciones[box.dataset.clave] = asig;
+        pushDec('asignaciones', { [box.dataset.clave]: asig });
         saveCfg(); toast('Asignado a ' + vend); scheduleCalc(0);
       } else if (t.dataset.unassign !== undefined) {
-        delete state.cfg.asignaciones[t.dataset.unassign]; saveCfg(); scheduleCalc(0);
+        delete state.cfg.asignaciones[t.dataset.unassign]; pushDec('asignaciones', { [t.dataset.unassign]: null }); saveCfg(); scheduleCalc(0);
       }
     });
     $('#tabBody').addEventListener('input', e => {
@@ -467,8 +495,250 @@
     $('#tabBody').addEventListener('change', e => { if (e.target.id === 'soloImp') { state.soloImportantes = e.target.checked; renderTabBody(); } });
   }
 
+  // ───────── nube (Firestore) ─────────
+  const DEC_GRUPO = { decisiones: 'aprox', decisionesFecha: 'fecha', decisionesPersona: 'persona', asignaciones: 'asignaciones' };
+  const fmtTs = t => {
+    const d = t && t.toDate ? t.toDate() : (t instanceof Date ? t : null);
+    return d ? d.toLocaleString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  };
+  function normGeneral(src) {
+    return {
+      vendedores: (src.vendedores || []).filter(v => v && v.nombre && String(v.nombre).trim()).map(v => ({
+        nombre: String(v.nombre).trim(), nivel: v.nivel === 'Senior' ? 'Senior' : 'Junior', meta: +v.meta || 0, modoAnio1: v.modoAnio1 === 'flat' ? 'flat' : 'excedente'
+      })),
+      tasaAnio1: +src.tasaAnio1 || 0, tasaAnio2: +src.tasaAnio2 || 0, excluirCancelados: src.excluirCancelados !== false
+    };
+  }
+  function pushGeneral() {
+    if (!state.cloud || !state.admin) return;
+    clearTimeout(state._pg);
+    state._pg = setTimeout(() => {
+      const g = normGeneral(state.cfg), j = JSON.stringify(g);
+      if (j === state.lastGeneral) return;
+      state.lastGeneral = j;
+      Cloud.saveGeneral(g).catch(err => toast('No se guardó la configuración en la nube: ' + err.message, true));
+    }, 600);
+  }
+  function pushDec(store, cambios) {
+    if (!state.cloud) return;
+    Cloud.saveDecisiones({ [DEC_GRUPO[store]]: cambios }).catch(err => toast('No se guardó la decisión en la nube: ' + err.message, true));
+  }
+  function onGeneral(g) {
+    if (!g) {
+      // Primera vez: el administrador sube lo que tiene en este navegador.
+      if (state.admin && state.cfg.vendedores.some(v => v.nombre && v.nombre.trim())) {
+        state.lastGeneral = null; pushGeneral(); toast('Se subió tu configuración de vendedores a la nube.');
+      } else if (!state.admin) {
+        state.cfg.vendedores = []; saveCfg(); renderConfig();
+      }
+      return;
+    }
+    const n = normGeneral(g), j = JSON.stringify(n);
+    if (j === state.lastGeneral) return;   // eco de nuestro propio cambio
+    state.lastGeneral = j;
+    Object.assign(state.cfg, n);
+    saveCfg(); renderConfig();
+    if (state.result && !state.view) scheduleCalc(300);
+  }
+  function onDecisiones(d) {
+    const remoto = { decisiones: d.aprox || {}, decisionesFecha: d.fecha || {}, decisionesPersona: d.persona || {}, asignaciones: d.asignaciones || {} };
+    const local = {}; for (const k of Object.keys(DEC_GRUPO)) local[k] = state.cfg[k] || {};
+    const vacio = o => Object.values(o).every(m => !Object.keys(m).length);
+    if (!state.decInit) {
+      state.decInit = true;
+      if (vacio(remoto) && !vacio(local)) {   // primera vez: se suben las decisiones de este navegador
+        Cloud.saveDecisiones({ aprox: local.decisiones, fecha: local.decisionesFecha, persona: local.decisionesPersona, asignaciones: local.asignaciones })
+          .then(() => toast('Se subieron tus decisiones de revisión a la nube.')).catch(err => toast(err.message, true));
+        return;
+      }
+    }
+    if (JSON.stringify(remoto) === JSON.stringify(local)) return;
+    Object.assign(state.cfg, remoto);
+    saveCfg();
+    if (state.result && !state.view) scheduleCalc(300);
+  }
+
+  function showGate(msg, buttons) {
+    $('#gate').hidden = false; $('#app').hidden = true; $('#dlbar').hidden = true;
+    $('#gateMsg').innerHTML = msg;
+    ['#signIn', '#createTeam', '#signOut2', '#offline'].forEach(s => { $(s).hidden = !buttons.includes(s); });
+  }
+  function onAuth(C) {
+    state.cloud = false; state.admin = false; state.decInit = false; state.lastGeneral = null;
+    const box = $('#cloudBox');
+    box.hidden = !C.user; $('#signOut').hidden = !C.user;
+    if (!C.user) {
+      showGate('Entra con la cuenta de Google que tu administrador dio de alta. Los Excel se siguen procesando en tu computadora.', ['#signIn']);
+      return;
+    }
+    if (C.role === 'sin-acceso') {
+      $('#cloudUser').innerHTML = '<span class="dot off"></span>' + esc(C.user.email);
+      showGate('La cuenta <b>' + esc(C.user.email) + '</b> no tiene acceso. Pide a un administrador que agregue tu correo en «Equipo con acceso».', ['#signOut2', '#createTeam']);
+      return;
+    }
+    state.cloud = true; state.admin = C.role === 'admin';
+    $('#cloudUser').innerHTML = '<span class="dot"></span>' + esc(C.user.email) + ' · ' + (state.admin ? 'Administrador' : 'Miembro');
+    $('#gate').hidden = true; $('#app').hidden = false;
+    $('#dlbar').hidden = !state.result;
+    $('#histCard').hidden = false; $('#teamCard').hidden = !state.admin;
+    renderConfig();
+    if (state.result) renderResults();
+    loadHistoryList();
+    if (state.admin) loadTeam();
+  }
+
+  // ── historial ──
+  async function loadHistoryList() {
+    try { state.historial = await Cloud.listHistory(); } catch (e) { toast('No se pudo leer el historial: ' + e.message, true); state.historial = []; }
+    renderHistory();
+  }
+  function renderHistory() {
+    const L = state.historial;
+    $('#histList').innerHTML = L.length
+      ? '<table class="data"><thead><tr><th>Trimestre</th><th class="num-r">Utilidad</th><th class="num-r">Bonos</th><th>Guardado por</th><th>Fecha</th><th></th></tr></thead><tbody>' +
+        L.map(h => '<tr><td><b>' + esc(h.label || h.id) + '</b> <span class="hint">' + esc(h.mesesLabel || '') + '</span></td>' +
+          '<td class="num-r">' + money0(h.kpis ? h.kpis.utilidad : 0) + '</td><td class="num-r">' + money(h.kpis ? h.kpis.bonos : 0) + '</td>' +
+          '<td>' + esc(h.guardadoPor || '—') + '</td><td>' + esc(fmtTs(h.guardado)) + '</td>' +
+          '<td><div class="hist-actions"><button class="ghost mini" data-hopen="' + esc(h.id) + '">Abrir</button>' +
+          (state.admin ? '<button class="ghost mini" data-hdel="' + esc(h.id) + '">Borrar</button>' : '') + '</div></td></tr>').join('') + '</tbody></table>'
+      : '<div class="empty">Todavía no hay trimestres guardados. Calcula uno y presiona «Guardar en historial».</div>';
+  }
+  function arm(btn, texto, original) {
+    if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = original; return true; }
+    btn.dataset.armed = '1'; btn.textContent = texto;
+    setTimeout(() => { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = original; } }, 5000);
+    return false;
+  }
+  async function saveHistory() {
+    const R = state.result; if (!R || state.view) return;
+    const btn = $('#saveHist'), id = R.period.year + '-Q' + R.period.quarter;
+    if (!btn.dataset.armed) {
+      const existe = state.historial.some(h => h.id === id);
+      const incompleto = R.avisos.some(a => /incompleto/.test(a));
+      if (existe || incompleto) { arm(btn, (existe ? 'Ya existe ' + R.period.label + '. ' : 'El trimestre está incompleto. ') + 'Clic otra vez para guardar', 'Guardar en historial'); return; }
+    } else { delete btn.dataset.armed; btn.textContent = 'Guardar en historial'; }
+    busy('Guardando ' + R.period.label + ' en el historial…'); await tick();
+    try {
+      const resumen = JSON.parse(JSON.stringify({
+        year: R.period.year, quarter: R.period.quarter, label: R.period.label, mesesLabel: R.period.mesesLabel,
+        kpis: R.kpis,
+        vendedores: R.vendedores.map(v => ({ nombre: v.nombre, nivel: v.nivel || '', meta: v.meta, utilidadAnio1: v.utilidadAnio1, utilidadAnio2: v.utilidadAnio2, cumple: v.cumple, bonoTotal: v.bonoTotal })),
+        archivos: Object.values(state.files).map(f => f.name),
+        datosHasta: E.fmtDate(R.rangoDatos.hasta)
+      }));
+      const bytes = await Cloud.saveHistory(id, resumen, E.serializeResult(R));
+      toast(R.period.label + ' guardado en el historial (' + Math.round(bytes / 1024) + ' KB).');
+      await loadHistoryList();
+    } catch (e) {
+      console.error(e); toast('No se pudo guardar en el historial: ' + e.message, true);
+    }
+    busy(null);
+  }
+  async function openHistory(id) {
+    busy('Abriendo ' + id + '…'); await tick();
+    try {
+      const { meta, texto } = await Cloud.loadHistory(id);
+      const R = E.reviveResult(texto);
+      if (!state.view) state.live = state.result;
+      state.view = meta; state.result = R; state.tab = 'aprox';
+      renderResults();
+      busy(null);
+      $('#resultados').scrollIntoView({ behavior: 'smooth' });
+    } catch (e) {
+      console.error(e); busy(null); toast('No se pudo abrir: ' + e.message, true);
+    }
+  }
+  function closeHistory() {
+    state.view = null; state.result = state.live; state.live = null;
+    if (state.result) { renderResults(); scheduleCalc(0); }
+    else { $('#resultados').hidden = true; $('#dlbar').hidden = true; }
+  }
+
+  // ── equipo ──
+  async function loadTeam() {
+    try { state.team = await Cloud.getTeam(); } catch (e) { toast('No se pudo leer el equipo: ' + e.message, true); return; }
+    renderTeam();
+  }
+  function renderTeam() {
+    const T = state.team; if (!T) return;
+    const me = Cloud.email();
+    const todos = [...new Set(T.admins.concat(T.emails))].sort();
+    $('#teamTable tbody').innerHTML = todos.map(m => {
+      const adm = T.admins.includes(m);
+      return '<tr><td>' + esc(m) + (m === me ? ' <span class="hint">(tú)</span>' : '') + '</td><td>' + (adm ? 'Administrador' : 'Miembro') + '</td><td><div class="hist-actions">' +
+        (m === me ? '' : '<button class="ghost mini" data-tadmin="' + esc(m) + '">' + (adm ? 'Quitar administrador' : 'Hacer administrador') + '</button><button class="ghost mini" data-tdel="' + esc(m) + '">Quitar acceso</button>') +
+        '</div></td></tr>';
+    }).join('');
+  }
+  async function saveTeam(T, msg) {
+    try { await Cloud.saveTeam(T); state.team = T; renderTeam(); toast(msg); }
+    catch (e) { toast('No se pudo guardar el equipo: ' + e.message, true); loadTeam(); }
+  }
+
+  function bindCloud() {
+    $('#signIn').addEventListener('click', () => Cloud.signIn().catch(e => { if (!/popup-closed|cancelled/.test(e.code || '')) toast('No se pudo entrar: ' + e.message, true); }));
+    const out = () => {
+      // En computadoras compartidas no se dejan vendedores ni decisiones guardados.
+      try { localStorage.removeItem(STORE); } catch (e) { /* ignorar */ }
+      state.cfg = deep(E.DEFAULT_CONFIG); state.result = null; state.view = null; state.live = null;
+      $('#resultados').hidden = true; renderConfig();
+      Cloud.signOut();
+    };
+    $('#signOut').addEventListener('click', out);
+    $('#signOut2').addEventListener('click', out);
+    $('#createTeam').addEventListener('click', async () => {
+      try { await Cloud.createTeam(); toast('Equipo creado. Eres el administrador.'); location.reload(); }
+      catch (e) { toast('Ya existe un equipo: pide a un administrador que agregue tu correo.', true); }
+    });
+    $('#offline').addEventListener('click', () => { $('#gate').hidden = true; $('#app').hidden = false; $('#cloudBox').hidden = true; });
+    $('#saveHist').addEventListener('click', saveHistory);
+    $('#histRefresh').addEventListener('click', loadHistoryList);
+    $('#histList').addEventListener('click', async e => {
+      const t = e.target;
+      if (t.dataset.hopen) openHistory(t.dataset.hopen);
+      else if (t.dataset.hdel) {
+        if (!arm(t, '¿Borrar? Clic otra vez', 'Borrar')) return;
+        busy('Borrando ' + t.dataset.hdel + '…');
+        try { await Cloud.deleteHistory(t.dataset.hdel); if (state.view && state.view.id === t.dataset.hdel) closeHistory(); toast('Borrado del historial.'); }
+        catch (err) { toast('No se pudo borrar: ' + err.message, true); }
+        busy(null); loadHistoryList();
+      }
+    });
+    $('#resultados').addEventListener('click', e => { if (e.target.id === 'histBack') closeHistory(); });
+    $('#teamAdd').addEventListener('click', () => {
+      const m = $('#teamEmail').value.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { toast('Escribe un correo válido.', true); return; }
+      const T = deep(state.team);
+      if (T.emails.includes(m) || T.admins.includes(m)) { toast('Ese correo ya tiene acceso.'); return; }
+      T.emails.push(m); $('#teamEmail').value = '';
+      saveTeam(T, m + ' ya puede entrar.');
+    });
+    $('#teamTable').addEventListener('click', e => {
+      const t = e.target, T = deep(state.team);
+      if (t.dataset.tadmin) {
+        const m = t.dataset.tadmin;
+        if (T.admins.includes(m)) T.admins = T.admins.filter(x => x !== m); else { T.admins.push(m); if (!T.emails.includes(m)) T.emails.push(m); }
+        saveTeam(T, 'Rol actualizado.');
+      } else if (t.dataset.tdel) {
+        if (!arm(t, '¿Quitar? Clic otra vez', 'Quitar acceso')) return;
+        const m = t.dataset.tdel;
+        T.admins = T.admins.filter(x => x !== m); T.emails = T.emails.filter(x => x !== m);
+        saveTeam(T, m + ' ya no tiene acceso.');
+      }
+    });
+  }
+
+  function startCloud() {
+    $('#privacy').textContent = 'Los Excel se procesan en esta computadora. En la nube solo se guardan configuración, decisiones e historial.';
+    showGate('Conectando…', []);
+    bindCloud();
+    Cloud.start({ onAuth, onGeneral, onDecisiones, onError: e => toast('Error de la nube: ' + e.message, true) })
+      .catch(e => { console.error(e); showGate('No se pudo conectar con la nube (' + esc(e.message) + '). Revisa tu internet y recarga, o trabaja sin conexión con lo guardado en este navegador.', ['#offline']); });
+  }
+
   renderSlots();
   renderConfig();
   bind();
   loadLibs();
+  if (Cloud && Cloud.enabled) startCloud();
 })();

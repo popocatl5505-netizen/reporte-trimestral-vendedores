@@ -764,7 +764,36 @@
     };
   }
 
+  // ───────────────────────── historial: resultado ↔ texto ─────────────────────────
+  // Se guarda el resultado completo (para volver a generar el mismo Excel) sin las
+  // referencias internas; las operaciones van como arreglos para ocupar menos.
+  const OP_FIELDS = ['viaje', 'fecha', 'cliente', 'clienteOp', 'ejecutivoOriginal', 'ejecutivo', 'fuente', 'ingreso', 'utilidad'];
+  const DROP_ANY = new Set(['anterior', 'keys', 'ejCount', 'match']);
+  function serializeResult(R) {
+    const ops = R.ops.map(o => OP_FIELDS.map(f => (o[f] === undefined ? null : o[f])).concat([o.match && o.match.alta ? o.match.alta.cliente : '']));
+    const body = JSON.stringify(R, function (k, v) {
+      if (this === R && (k === 'ops' || k === 'opsQ')) return undefined;
+      return DROP_ANY.has(k) ? undefined : v;
+    });
+    return '{"formato":1,"r":' + body + ',"ops":' + JSON.stringify(ops) + '}';
+  }
+  const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
+  function reviveResult(text) {
+    const o = JSON.parse(text, (k, v) => (typeof v === 'string' && ISO_RE.test(v) ? new Date(v) : v));
+    const R = o.r;
+    R.ops = o.ops.map(a => {
+      const op = {};
+      OP_FIELDS.forEach((f, i) => { op[f] = a[i]; });
+      const ca = a[OP_FIELDS.length];
+      op.match = ca ? { alta: { cliente: ca } } : null;
+      return op;
+    });
+    R.opsQ = R.ops.filter(op => op.fecha && op.fecha >= R.period.start && op.fecha < R.period.endEx);
+    return R;
+  }
+
   return {
+    serializeResult, reviveResult,
     build, parseDate, parseMoney, clientKeys, matchClient, detectType, periodOf, cohortOf,
     fmtDate, clean, display, DEFAULT_CONFIG, MES_LARGO, MES_CORTO
   };

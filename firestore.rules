@@ -1,0 +1,48 @@
+rules_version = '2';
+
+// Reglas de Firestore del Reporte Trimestral.
+// Solo entran los correos que están en el documento acceso/equipo.
+//   emails  → miembros: ven todo, toman decisiones de revisión y guardan historial.
+//   admins  → además cambian vendedores/metas/tasas, el equipo y borran historial.
+// Este archivo no contiene correos: la lista vive en la base de datos.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function equipoPath() { return /databases/$(database)/documents/acceso/equipo; }
+    function conCorreo() {
+      return request.auth != null && request.auth.token.email != null && request.auth.token.email_verified == true;
+    }
+    function correo() { return request.auth.token.email.lower(); }
+    function equipo() { return get(equipoPath()).data; }
+    function esMiembro() {
+      return conCorreo() && exists(equipoPath()) && (correo() in equipo().emails || correo() in equipo().admins);
+    }
+    function esAdmin() { return conCorreo() && exists(equipoPath()) && correo() in equipo().admins; }
+
+    match /acceso/equipo {
+      allow read: if esMiembro();
+      // Arranque: mientras no exista el equipo, quien entre primero se registra como administrador.
+      allow create: if conCorreo() && !exists(equipoPath())
+        && request.resource.data.admins == [correo()] && request.resource.data.emails == [correo()];
+      // Un administrador cambia la lista, sin quedarse el equipo sin administradores.
+      allow update: if esAdmin() && request.resource.data.admins is list && request.resource.data.admins.size() > 0
+        && request.resource.data.emails is list;
+    }
+
+    match /config/general {
+      allow read: if esMiembro();
+      allow write: if esAdmin();
+    }
+    match /config/decisiones {
+      allow read, write: if esMiembro();
+    }
+
+    match /historial/{id} {
+      allow read, create, update: if esMiembro();
+      allow delete: if esAdmin();
+      match /partes/{parte} {
+        allow read, create, update: if esMiembro();
+        allow delete: if esAdmin();
+      }
+    }
+  }
+}
