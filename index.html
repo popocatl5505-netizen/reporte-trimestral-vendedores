@@ -5,16 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Reporte Trimestral de Vendedores · Indiana Brokers</title>
   <meta name="description" content="Herramienta que procesa en el navegador los reportes de operaciones y altas de clientes y genera el reporte trimestral de vendedores con bonos en Excel.">
-  <link rel="stylesheet" href="css/app.css?v=5">
+  <link rel="icon" type="image/png" href="img/favicon.png?v=6">
+  <link rel="stylesheet" href="css/app.css?v=6">
 </head>
 <body>
   <header class="top">
     <div class="brand">
-      <div class="logo">IB</div>
-      <div>
-        <div class="brand-sub">Indiana Brokers</div>
-        <h1>Reporte Trimestral de Vendedores</h1>
-      </div>
+      <img class="brand-logo" src="img/indiana-logo.png?v=6" alt="Indiana Brokers &amp; Logistic, LLC">
+      <span class="brand-div"></span>
+      <h1>Reporte Trimestral de Vendedores</h1>
     </div>
     <div class="top-right">
       <div class="privacy" id="privacy">Los archivos se procesan en esta computadora. No se suben a ningún servidor.</div>
@@ -39,6 +38,7 @@
     <div id="libStatus" class="notice" hidden></div>
 
     <section class="card gate" id="gate" hidden>
+      <img class="gate-logo" src="img/indiana-logo.png?v=6" alt="">
       <h2>Inicia sesión para usar el reporte</h2>
       <p class="hint" id="gateMsg">Conectando…</p>
       <div class="row gap">
@@ -193,10 +193,10 @@
   <div id="busy" class="busy" hidden><div class="spinner"></div><div id="busyMsg">Procesando…</div></div>
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/firebase-config.js?v=5"></script>
-  <script src="js/cloud.js?v=5"></script>
-  <script src="js/engine.js?v=5"></script>
-  <script src="js/excel-export.js?v=5"></script>
-  <script src="js/app.js?v=5"></script>
+  <script src="js/firebase-config.js?v=6"></script>
+  <script src="js/cloud.js?v=6"></script>
+  <script src="js/engine.js?v=6"></script>
+  <script src="js/excel-export.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
 </body>
 </html>
