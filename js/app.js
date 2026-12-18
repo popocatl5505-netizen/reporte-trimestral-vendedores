@@ -243,6 +243,13 @@
     ];
     $('#kpis').innerHTML = kp.map(k => '<div class="kpi"><div class="k">' + k[0] + '</div><div class="v">' + k[1] + '</div><div class="s">' + k[2] + '</div></div>').join('');
 
+    if (!R.vendedores.length) {
+      $('#vendCards').innerHTML = '<div class="card empty-vend"><h3>Todavía no hay vendedores para medir</h3><p>' +
+        (canEditGeneral()
+          ? 'Por eso no salen tarjetas ni bonos. Ve a <b>Vendedores y bonos</b> y presiona <b>Importar configuración</b> para cargar el archivo de configuración (vendedores, niveles y metas), o agrégalos uno por uno con <b>+ Agregar vendedor</b>. El reporte se recalcula solo.'
+          : 'Por eso no salen tarjetas ni bonos. Pídele a un administrador que capture los vendedores en el engrane → Configuración → Vendedores y bonos; el reporte se recalcula solo.') +
+        '</p>' + (canEditGeneral() ? '<button class="primary" data-go="config-vendedores">Ir a Vendedores y bonos</button>' : '') + '</div>';
+    } else
     $('#vendCards').innerHTML = R.vendedores.map(v => {
       const p = v.meta ? Math.min(v.utilidadAnio1 / v.meta, 1) : 0;
       const miniTable = (rows, label) => rows.length

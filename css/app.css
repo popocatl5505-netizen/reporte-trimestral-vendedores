@@ -339,3 +339,8 @@ input.tname { min-width: 200px; }
 .tour-btns { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .tour-btns .sp { flex: 1; }
 .tour-btns .link { color: var(--muted); }
+
+/* Resultados sin vendedores */
+.empty-vend { grid-column: 1 / -1; border-left: 3px solid var(--gold); }
+.empty-vend h3 { font-size: 15px; color: var(--accent); margin: 0 0 6px; }
+.empty-vend p { font-size: 13.5px; line-height: 1.55; margin: 0 0 12px; max-width: 760px; }
