@@ -6,11 +6,15 @@
 (function (root) {
   'use strict';
 
+  // Colores de la marca Indiana Brokers & Logistic: índigo (navy) y dorado.
   const C = {
-    navy: 'FF1F3864', navySoft: 'FFD9E1F2', band: 'FFF2F5FA', white: 'FFFFFFFF', gray: 'FF6B7280',
-    line: 'FFD0D7E2', blue: 'FF0000FF', input: 'FFFFF8DC', green: 'FF1E7B3A', greenSoft: 'FFE3F4E8',
+    navy: 'FF342D79', navySoft: 'FFE6E4F2', band: 'FFF6F5FA', white: 'FFFFFFFF', gray: 'FF6B6979',
+    gold: 'FFBAA94F', goldSoft: 'FFF6F2E2',
+    line: 'FFD6D4E0', blue: 'FF0000FF', input: 'FFFFF8DC', green: 'FF1E7B3A', greenSoft: 'FFE3F4E8',
     red: 'FFB42318', redSoft: 'FFFDECEA', amberSoft: 'FFFFF4D6'
   };
+  const LOGO = { src: 'img/indiana-logo.png', w: 623, h: 180 };
+  let LOGOS = [];   // hojas con título, para poner el logo al final (cuando ya hay anchos de columna)
   const FMT = { money: '$#,##0.00', int: '#,##0', pct: '0.0%', date: 'dd/mm/yyyy', datetime: 'dd/mm/yyyy hh:mm' };
   const thin = { style: 'thin', color: { argb: C.line } };
   const BORDER = { top: thin, left: thin, bottom: thin, right: thin };
@@ -27,7 +31,9 @@
   function title(ws, text, sub, lastCol) {
     const c = ws.getCell('B1');
     c.value = text; c.font = { bold: true, size: 16, color: { argb: C.navy } };
-    ws.getRow(1).height = 26;
+    c.alignment = { vertical: 'middle' };
+    ws.getRow(1).height = 30;
+    if (lastCol) LOGOS.push({ ws, lastCol });
     if (sub) {
       const s = ws.getCell('B2');
       s.value = sub; s.font = { italic: true, size: 10, color: { argb: C.gray } };
@@ -49,8 +55,8 @@
   function section(ws, row, text, span) {
     const c = ws.getCell(row, 2);
     c.value = text; c.font = { bold: true, size: 12, color: { argb: C.navy } };
-    c.border = { bottom: { style: 'medium', color: { argb: C.navy } } };
-    for (let i = 3; i < 2 + (span || 6); i++) ws.getCell(row, i).border = { bottom: { style: 'medium', color: { argb: C.navy } } };
+    c.border = { bottom: { style: 'medium', color: { argb: C.gold } } };
+    for (let i = 3; i < 2 + (span || 6); i++) ws.getCell(row, i).border = { bottom: { style: 'medium', color: { argb: C.gold } } };
   }
   function put(ws, row, col, value, fmt, extra) {
     const c = ws.getCell(row, col);
@@ -80,14 +86,37 @@
   function decTxt(d) { return d === 'aceptar' ? 'Aceptado' : d === 'rechazar' ? 'Rechazado' : 'Pendiente'; }
   function decTag(c, d) {
     if (d === 'aceptar' || d === 'rechazar') return siNo(c, d === 'aceptar' ? 'SI' : 'NO');
-    c.font = { bold: true, size: 10, color: { argb: 'FF667085' } };
-    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF1F6' } };
+    c.font = { bold: true, size: 10, color: { argb: C.gray } };
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F0F5' } };
     c.alignment = { horizontal: 'center', vertical: 'middle' };
   }
   function siNo(c, v) {
     c.font = { bold: true, size: 10, color: { argb: v === 'SI' ? C.green : C.red } };
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: v === 'SI' ? C.greenSoft : C.redSoft } };
     c.alignment = { horizontal: 'center', vertical: 'middle' };
+  }
+
+  // Logo arriba a la derecha de cada hoja, alineado al final de su tabla.
+  async function logoDataUrl() {
+    try {
+      const r = await fetch(LOGO.src);
+      if (!r.ok) return null;
+      const b = new Uint8Array(await r.arrayBuffer());
+      let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+      return 'data:image/png;base64,' + btoa(bin);
+    } catch (e) { return null; }
+  }
+  function placeLogos(wb, dataUrl) {
+    const id = wb.addImage({ base64: dataUrl, extension: 'png' });
+    const H = 34, W = Math.round(H * LOGO.w / LOGO.h);
+    for (const { ws, lastCol } of LOGOS) {
+      const px = c => Math.round((ws.getColumn(c).width || 8.43) * 7 + 5);
+      let right = 0; for (let c = 1; c <= lastCol; c++) right += px(c);
+      const left = Math.max(right - W, 0);
+      let col = 1, acc = 0;
+      while (acc + px(col) <= left) { acc += px(col); col++; }
+      ws.addImage(id, { tl: { col: (col - 1) + (left - acc) / px(col), row: 0.08 }, ext: { width: W, height: H }, editAs: 'oneCell' });
+    }
   }
 
   function sheetNameFor(v, used) {
@@ -104,6 +133,8 @@
     const E = root.IBEngine;
     const P = R.period;
     const wb = new root.ExcelJS.Workbook();
+    LOGOS = [];
+    const logo = await logoDataUrl();
     wb.creator = 'Sistema Reporte Trimestral';
     wb.created = new Date();
     wb.calcProperties = Object.assign(wb.calcProperties || {}, { fullCalcOnLoad: true });
@@ -114,11 +145,11 @@
     };
     // Las hojas se crean en orden; las referencias se calculan antes.
     const wsDash = sheet(wb, S.dash, { tab: C.navy });
-    const wsBono = sheet(wb, S.bono, { tab: 'FF2E7D32' });
+    const wsBono = sheet(wb, S.bono, { tab: C.gold });
     const wsAltas = sheet(wb, S.altas);
     const wsCpe = sheet(wb, S.cpe);
     const used = new Set(Object.values(S).map(s => s.toLowerCase()));
-    const vendSheets = R.vendedores.map(v => ({ v, ws: sheet(wb, sheetNameFor(v, used), { tab: 'FF5B8DEF' }) }));
+    const vendSheets = R.vendedores.map(v => ({ v, ws: sheet(wb, sheetNameFor(v, used), { tab: 'FF7A73B8' }) }));
     const wsOtras = sheet(wb, S.otras);
     const wsSin = sheet(wb, S.sin);
     const wsRev = sheet(wb, S.rev, { tab: 'FFE0A100' });
@@ -204,7 +235,7 @@
     widths(wsBono, [30, 10, 14, 12, 15, 14, 13, 10, 15, 13, 14]);
 
     // ── Dashboard ──
-    title(wsDash, 'INDIANA BROKERS — DASHBOARD EJECUTIVO ' + P.label,
+    title(wsDash, 'DASHBOARD EJECUTIVO ' + P.label,
       'Periodo: ' + P.rango + ' · Utilidad y facturación por Fecha Factura · Ejecutivo según reporte de altas · Datos del reporte mensual: ' + E.fmtDate(R.rangoDatos.desde) + ' a ' + E.fmtDate(R.rangoDatos.hasta), 14);
     const K = R.kpis;
     const kp = [
@@ -282,7 +313,7 @@
     // ── Hojas por vendedor ──
     for (const { v, ws } of vendSheets) {
       const br = bonoRow.get(v);
-      title(ws, 'INDIANA — Reporte ' + P.label + ' · ' + v.nombre,
+      title(ws, 'Reporte ' + P.label + ' · ' + v.nombre,
         'Periodo: ' + P.mesesLabel + ' · Nivel ' + (v.nivel || '—') + ' · Cohorte Año 1 + Año 2 · Bono calculado en hoja "Bonificación"', 8);
       header(ws, 4, 2, ['Utilidad Año 1', 'Meta trimestral', '¿Cumple?', 'Bono Año 1', 'Utilidad Año 2', 'Bono Año 2', 'Bono TOTAL']);
       const refs = [['F', v.utilidadAnio1, FMT.money], ['D', v.meta, FMT.money], ['I', v.cumple], ['H', v.bonoAnio1, FMT.money], ['J', v.utilidadAnio2, FMT.money], ['K', v.bonoAnio2, FMT.money], ['L', v.bonoTotal, FMT.money]];
@@ -446,6 +477,7 @@
     wsDatos.views = [{ state: 'frozen', ySplit: 4, showGridLines: false }];
     if (R.ops.length) wsDatos.autoFilter = { from: { row: 4, column: 2 }, to: { row: 4 + R.ops.length, column: 11 } };
 
+    if (logo) placeLogos(wb, logo);
     const buf = await wb.xlsx.writeBuffer();
     return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
