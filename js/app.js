@@ -317,6 +317,11 @@
     const R = state.result;
     const pend = TABS.filter(t => t.warn && t.id !== 'sin').reduce((n, t) => n + t.count(R), 0);
     $('#navPend').hidden = !pend; $('#navPend').textContent = pend;
+    // Botón de Resultados: rojo mientras haya detalles por revisar; verde cuando ya no.
+    const gr = $('#goRev');
+    gr.className = pend ? 'danger' : 'ghost ok-done';
+    gr.innerHTML = pend ? '⚠ Revisar ' + pend + ' detalle' + (pend === 1 ? '' : 's') : '✓ Revisión al día';
+    gr.title = pend ? 'Hay correcciones del sistema que alguien debe aceptar o rechazar' : 'No hay nada pendiente por confirmar';
     $('#tabs').innerHTML = TABS.map(t => {
       const n = t.count(R);
       return '<button data-tab="' + t.id + '" class="' + (state.tab === t.id ? 'on' : '') + '">' + t.label + ' <span class="cnt' + (t.warn && n ? ' warn' : '') + '">' + n + '</span></button>';
@@ -766,6 +771,11 @@
       console.error(e); busy(null); toast('No se pudo abrir: ' + e.message, true);
     }
   }
+  $('#recalcBtn').addEventListener('click', () => {
+    if (state.view) closeHistory();
+    go('calcular');
+    toast('Cambia los archivos o el periodo y presiona Calcular reporte.');
+  });
   function closeHistory() {
     state.view = null; state.result = state.live; state.live = null;
     if (state.result) { renderResults(); scheduleCalc(0); }
