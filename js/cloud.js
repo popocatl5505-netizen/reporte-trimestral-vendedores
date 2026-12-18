@@ -58,14 +58,18 @@
 
   // Primera vez: quien entra se registra como administrador (las reglas solo lo permiten si no hay equipo).
   C.createTeam = async function () {
-    await F.setDoc(F.doc(db, 'acceso', 'equipo'), { admins: [email()], emails: [email()] });
+    await F.setDoc(F.doc(db, 'acceso', 'equipo'), { admins: [email()], emails: [email()], owner: email(), nombres: {} });
   };
   C.getTeam = async function () {
     const s = await F.getDoc(F.doc(db, 'acceso', 'equipo'));
     const d = s.data() || {};
-    return { emails: d.emails || [], admins: d.admins || [] };
+    return { emails: d.emails || [], admins: d.admins || [], nombres: d.nombres || {}, owner: d.owner || '' };
   };
-  C.saveTeam = (t) => F.setDoc(F.doc(db, 'acceso', 'equipo'), { emails: t.emails, admins: t.admins });
+  C.saveTeam = function (t) {
+    const data = { emails: t.emails, admins: t.admins, nombres: t.nombres || {} };
+    if (t.owner) data.owner = t.owner;
+    return F.setDoc(F.doc(db, 'acceso', 'equipo'), data);
+  };
 
   C.saveGeneral = function (g) {
     return F.setDoc(F.doc(db, 'config', 'general'), Object.assign({}, g, { actualizadoPor: email(), actualizado: F.serverTimestamp() }));

@@ -23,7 +23,8 @@
     lastGeneral: null, decInit: false,
     view: null, live: null,          // trimestre del historial que se está viendo / cálculo actual guardado
     historial: [], team: null,
-    sec: 'calcular'                  // sección visible
+    sec: 'calcular',                 // sección visible
+    cfgTab: 'vendedores'             // pestaña dentro de Configuración
   };
   const Cloud = window.IBCloud;
   const canEditGeneral = () => !state.cloud || state.admin;
@@ -210,7 +211,7 @@
     if (state.view) {
       const v = state.view;
       hb.hidden = false;
-      hb.innerHTML = '<span>Estás viendo el <b>historial de ' + esc(v.label || v.id) + '</b>, guardado por ' + esc(v.guardadoPor || '—') + ' el ' + esc(fmtTs(v.guardado)) + '. Aquí no se cambian decisiones.</span><button class="ghost mini" id="histBack">' + (state.live ? 'Volver al cálculo actual' : 'Cerrar historial') + '</button>';
+      hb.innerHTML = '<span>Estás viendo el <b>historial de ' + esc(v.label || v.id) + '</b>, guardado por ' + esc(nameOf(v.guardadoPor)) + ' el ' + esc(fmtTs(v.guardado)) + '. Aquí no se cambian decisiones.</span><button class="ghost mini" id="histBack">' + (state.live ? 'Volver al cálculo actual' : 'Cerrar historial') + '</button>';
     } else hb.hidden = true;
     $('#saveHist').hidden = !(state.cloud && !state.view);
     $('#resTitle').textContent = 'Resultados ' + P.label + ' · ' + P.mesesLabel;
@@ -503,18 +504,35 @@
   }
 
   // ───────── secciones ─────────
-  const SECS = ['calcular', 'resultados', 'revision', 'historial', 'config'];
+  const SECS = ['calcular', 'resultados', 'revision', 'config'];
+  const CFG_TABS = ['vendedores', 'usuarios', 'historial'];
   const NEEDS_RESULT = { resultados: true, revision: true };
+  // Direcciones: #calcular, #resultados, #revision, #config-vendedores, #config-usuarios, #config-historial
   function go(sec, noHash) {
+    sec = sec || 'calcular';
+    let sub = null;
+    if (CFG_TABS.includes(sec)) { sub = sec; sec = 'config'; }
+    else if (sec.startsWith('config-')) { sub = sec.slice(7); sec = 'config'; }
     if (!SECS.includes(sec)) sec = 'calcular';
     if (NEEDS_RESULT[sec] && !state.result) sec = 'calcular';
-    if (sec === 'historial' && !state.cloud) sec = 'calcular';
     state.sec = sec;
     SECS.forEach(x => { $('#sec-' + x).hidden = x !== sec; });
+    if (sec === 'config') showCfgTab(sub || state.cfgTab);
     updateNav();
-    if (!noHash && location.hash !== '#' + sec) history.replaceState(null, '', '#' + sec);
+    const h = '#' + (sec === 'config' ? 'config-' + state.cfgTab : sec);
+    if (!noHash && location.hash !== h) history.replaceState(null, '', h);
     window.scrollTo(0, 0);
-    if (sec === 'historial') loadHistoryList();
+  }
+  function showCfgTab(t) {
+    if (!CFG_TABS.includes(t) || (t !== 'vendedores' && !state.cloud)) t = 'vendedores';
+    state.cfgTab = t;
+    CFG_TABS.forEach(x => { $('#ct-' + x).hidden = x !== t; });
+    document.querySelectorAll('#cfgTabs button').forEach(b => {
+      b.classList.toggle('on', b.dataset.ct === t);
+      if (b.classList.contains('cloud-only')) b.hidden = !state.cloud;
+    });
+    if (t === 'historial') loadHistoryList();
+    if (t === 'usuarios') loadTeam();
   }
   function updateNav() {
     document.querySelectorAll('#nav [data-go]').forEach(b => {
@@ -530,6 +548,11 @@
     if (b && !b.disabled) { e.preventDefault(); go(b.dataset.go); }
   });
   window.addEventListener('hashchange', () => go(location.hash.slice(1), true));
+  $('#cfgTabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-ct]'); if (!b) return;
+    showCfgTab(b.dataset.ct);
+    history.replaceState(null, '', '#config-' + state.cfgTab);
+  });
 
   // ───────── nube (Firestore) ─────────
   const DEC_GRUPO = { decisiones: 'aprox', decisionesFecha: 'fecha', decisionesPersona: 'persona', asignaciones: 'asignaciones' };
@@ -613,14 +636,30 @@
       return;
     }
     state.cloud = true; state.admin = C.role === 'admin';
-    $('#cloudUser').innerHTML = '<span class="dot"></span>' + esc(C.user.email) + ' · ' + (state.admin ? 'Administrador' : 'Miembro');
+    renderWho();
     $('#gate').hidden = true; $('#app').hidden = false; $('#nav').hidden = false;
-    $('#navHist').hidden = false; $('#teamCard').hidden = !state.admin;
-    if (location.hash === '#historial') go('historial', true); else updateNav();
+    go(location.hash.slice(1) || state.sec, true);
     renderConfig();
     if (state.result) renderResults();
     loadHistoryList();
-    if (state.admin) loadTeam();
+    loadTeam();
+  }
+  function roleOf(m) {
+    const T = state.team;
+    if (T && T.owner === m) return 'Propietario';
+    if (T ? T.admins.includes(m) : (m === Cloud.email() && state.admin)) return 'Administrador';
+    return 'Miembro';
+  }
+  function nameOf(m) {
+    if (!m) return '—';
+    const n = state.team && state.team.nombres && state.team.nombres[m];
+    return n || m;
+  }
+  function renderWho() {
+    if (!state.cloud) return;
+    const me = Cloud.email(), n = state.team && state.team.nombres && state.team.nombres[me];
+    $('#cloudUser').innerHTML = '<span class="dot"></span>' + esc(n || me) + ' · ' + roleOf(me);
+    $('#cloudUser').title = me;
   }
 
   // ── historial ──
@@ -634,7 +673,7 @@
       ? '<table class="data"><thead><tr><th>Trimestre</th><th class="num-r">Utilidad</th><th class="num-r">Bonos</th><th>Guardado por</th><th>Fecha</th><th></th></tr></thead><tbody>' +
         L.map(h => '<tr><td><b>' + esc(h.label || h.id) + '</b> <span class="hint">' + esc(h.mesesLabel || '') + '</span></td>' +
           '<td class="num-r">' + money0(h.kpis ? h.kpis.utilidad : 0) + '</td><td class="num-r">' + money(h.kpis ? h.kpis.bonos : 0) + '</td>' +
-          '<td>' + esc(h.guardadoPor || '—') + '</td><td>' + esc(fmtTs(h.guardado)) + '</td>' +
+          '<td>' + esc(nameOf(h.guardadoPor)) + '</td><td>' + esc(fmtTs(h.guardado)) + '</td>' +
           '<td><div class="hist-actions"><button class="ghost mini" data-hopen="' + esc(h.id) + '">Abrir</button>' +
           (state.admin ? '<button class="ghost mini" data-hdel="' + esc(h.id) + '">Borrar</button>' : '') + '</div></td></tr>').join('') + '</tbody></table>'
       : '<div class="empty">Todavía no hay trimestres guardados. Calcula uno y presiona «Guardar en historial».</div>';
@@ -692,23 +731,36 @@
 
   // ── equipo ──
   async function loadTeam() {
-    try { state.team = await Cloud.getTeam(); } catch (e) { toast('No se pudo leer el equipo: ' + e.message, true); return; }
-    renderTeam();
+    if (!state.cloud) return;
+    try { state.team = await Cloud.getTeam(); } catch (e) { toast('No se pudo leer los usuarios: ' + e.message, true); return; }
+    // El equipo creado antes de existir «propietario»: lo toma quien lo creó (primer administrador).
+    const me = Cloud.email();
+    if (!state.team.owner && state.admin && state.team.admins[0] === me) {
+      const T = deep(state.team); T.owner = me;
+      try { await Cloud.saveTeam(T); state.team = T; } catch (e) { /* lo intentará la próxima vez */ }
+    }
+    renderTeam(); renderWho(); renderHistory();
   }
   function renderTeam() {
     const T = state.team; if (!T) return;
-    const me = Cloud.email();
-    const todos = [...new Set(T.admins.concat(T.emails))].sort();
+    const me = Cloud.email(), adm = state.admin;
+    const orden = m => (m === T.owner ? 0 : T.admins.includes(m) ? 1 : 2);
+    const todos = [...new Set(T.admins.concat(T.emails))]
+      .sort((a, b) => orden(a) - orden(b) || nameOf(a).localeCompare(nameOf(b)));
     $('#teamTable tbody').innerHTML = todos.map(m => {
-      const adm = T.admins.includes(m);
-      return '<tr><td>' + esc(m) + (m === me ? ' <span class="hint">(tú)</span>' : '') + '</td><td>' + (adm ? 'Administrador' : 'Miembro') + '</td><td><div class="hist-actions">' +
-        (m === me ? '' : '<button class="ghost mini" data-tadmin="' + esc(m) + '">' + (adm ? 'Quitar administrador' : 'Hacer administrador') + '</button><button class="ghost mini" data-tdel="' + esc(m) + '">Quitar acceso</button>') +
+      const rol = roleOf(m), nombre = (T.nombres || {})[m] || '';
+      const fijo = m === T.owner || m === me;   // al propietario nadie lo cambia; uno mismo tampoco se quita
+      return '<tr><td>' + (adm ? '<input type="text" class="tname" data-tname="' + esc(m) + '" value="' + esc(nombre) + '" placeholder="Agregar nombre">' : esc(nombre || '—')) + '</td>' +
+        '<td>' + esc(m) + (m === me ? ' <span class="hint">(tú)</span>' : '') + '</td>' +
+        '<td><span class="badge ' + (rol === 'Propietario' ? 'own' : 'lvl') + '">' + rol + '</span></td><td><div class="hist-actions">' +
+        (adm && !fijo ? '<button class="ghost mini" data-tadmin="' + esc(m) + '">' + (rol === 'Administrador' ? 'Quitar administrador' : 'Hacer administrador') + '</button><button class="ghost mini" data-tdel="' + esc(m) + '">Quitar acceso</button>' : '') +
         '</div></td></tr>';
     }).join('');
+    $('#teamAddRow').hidden = !adm;
   }
   async function saveTeam(T, msg) {
-    try { await Cloud.saveTeam(T); state.team = T; renderTeam(); toast(msg); }
-    catch (e) { toast('No se pudo guardar el equipo: ' + e.message, true); loadTeam(); }
+    try { await Cloud.saveTeam(T); state.team = T; renderTeam(); renderWho(); renderHistory(); toast(msg); }
+    catch (e) { toast('No se pudo guardar: ' + e.message, true); loadTeam(); }
   }
 
   function bindCloud() {
@@ -723,7 +775,7 @@
     $('#signOut').addEventListener('click', out);
     $('#signOut2').addEventListener('click', out);
     $('#createTeam').addEventListener('click', async () => {
-      try { await Cloud.createTeam(); toast('Equipo creado. Eres el administrador.'); location.reload(); }
+      try { await Cloud.createTeam(); toast('Equipo creado. Eres el propietario.'); location.reload(); }
       catch (e) { toast('Ya existe un equipo: pide a un administrador que agregue tu correo.', true); }
     });
     $('#offline').addEventListener('click', () => { $('#gate').hidden = true; $('#app').hidden = false; $('#nav').hidden = false; $('#cloudBox').hidden = true; updateNav(); });
@@ -742,15 +794,24 @@
     });
     $('#histBanner').addEventListener('click', e => { if (e.target.id === 'histBack') closeHistory(); });
     $('#teamAdd').addEventListener('click', () => {
-      const m = $('#teamEmail').value.trim().toLowerCase();
+      const m = $('#teamEmail').value.trim().toLowerCase(), nombre = $('#teamName').value.trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { toast('Escribe un correo válido.', true); return; }
       const T = deep(state.team);
       if (T.emails.includes(m) || T.admins.includes(m)) { toast('Ese correo ya tiene acceso.'); return; }
-      T.emails.push(m); $('#teamEmail').value = '';
-      saveTeam(T, m + ' ya puede entrar.');
+      T.emails.push(m); T.nombres = T.nombres || {}; if (nombre) T.nombres[m] = nombre;
+      $('#teamEmail').value = ''; $('#teamName').value = '';
+      saveTeam(T, (nombre || m) + ' ya puede entrar.');
+    });
+    $('#teamTable').addEventListener('change', e => {
+      const t = e.target; if (!t.dataset.tname) return;
+      const T = deep(state.team); T.nombres = T.nombres || {};
+      const v = t.value.trim();
+      if (v) T.nombres[t.dataset.tname] = v; else delete T.nombres[t.dataset.tname];
+      saveTeam(T, 'Nombre guardado.');
     });
     $('#teamTable').addEventListener('click', e => {
       const t = e.target, T = deep(state.team);
+      if ((t.dataset.tadmin || t.dataset.tdel) && (t.dataset.tadmin || t.dataset.tdel) === T.owner) return;
       if (t.dataset.tadmin) {
         const m = t.dataset.tadmin;
         if (T.admins.includes(m)) T.admins = T.admins.filter(x => x !== m); else { T.admins.push(m); if (!T.emails.includes(m)) T.emails.push(m); }
@@ -759,7 +820,8 @@
         if (!arm(t, '¿Quitar? Clic otra vez', 'Quitar acceso')) return;
         const m = t.dataset.tdel;
         T.admins = T.admins.filter(x => x !== m); T.emails = T.emails.filter(x => x !== m);
-        saveTeam(T, m + ' ya no tiene acceso.');
+        if (T.nombres) delete T.nombres[m];
+        saveTeam(T, nameOf(m) + ' ya no tiene acceso.');
       }
     });
   }

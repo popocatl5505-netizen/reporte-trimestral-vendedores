@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Reporte Trimestral de Vendedores · Indiana Brokers</title>
   <meta name="description" content="Herramienta que procesa en el navegador los reportes de operaciones y altas de clientes y genera el reporte trimestral de vendedores con bonos en Excel.">
-  <link rel="stylesheet" href="css/app.css?v=4">
+  <link rel="stylesheet" href="css/app.css?v=5">
 </head>
 <body>
   <header class="top">
@@ -31,7 +31,6 @@
       <button data-go="resultados"><span class="n">2</span>Resultados</button>
       <button data-go="revision"><span class="n">3</span>Revisión <span class="cnt" id="navPend" hidden></span></button>
       <span class="nav-sep"></span>
-      <button data-go="historial" id="navHist" hidden>Historial</button>
       <button data-go="config">Configuración</button>
     </div>
   </nav>
@@ -117,20 +116,14 @@
       <div id="tabBody" class="card tabbody"></div>
     </div>
 
-    <!-- ── Historial ── -->
-    <div class="sec" id="sec-historial" hidden>
-      <section class="card" id="histCard">
-        <div class="row between">
-          <h2>Historial de trimestres</h2>
-          <button class="ghost mini" id="histRefresh">Actualizar</button>
-        </div>
-        <p class="hint">Trimestres guardados por el equipo. Ábrelos para ver los resultados o descargar el mismo Excel, sin volver a cargar archivos.</p>
-        <div id="histList"></div>
-      </section>
-    </div>
-
     <!-- ── Configuración ── -->
     <div class="sec" id="sec-config" hidden>
+      <div class="subtabs" id="cfgTabs">
+        <button data-ct="vendedores">Vendedores y bonos</button>
+        <button data-ct="usuarios" class="cloud-only">Usuarios</button>
+        <button data-ct="historial" class="cloud-only">Historial</button>
+      </div>
+      <div class="ct" id="ct-vendedores">
       <section class="card" id="cfgCard">
         <h2>Vendedores y bonos</h2>
         <p class="hint">Meta trimestral sobre la <b>utilidad de clientes Año 1</b>: Junior $15,000 · Senior $30,000. Modo «Flat» = la tasa Año 1 se paga sobre toda la utilidad Año 1, sin restar la meta.</p>
@@ -160,15 +153,31 @@
         <p class="hint" id="soloAdmin" hidden>Vendedores, metas y tasas los cambia un administrador. Se comparten con todo el equipo.</p>
       </section>
 
-      <section class="card" id="teamCard" hidden>
-        <h2>Equipo con acceso</h2>
-        <p class="hint">Solo estos correos de Google pueden entrar. Los administradores además cambian vendedores, metas y tasas, este equipo y pueden borrar trimestres del historial.</p>
-        <table class="data" id="teamTable"><thead><tr><th>Correo</th><th>Rol</th><th></th></tr></thead><tbody></tbody></table>
-        <div class="row gap" style="margin-top:10px">
+      </div>
+
+      <div class="ct" id="ct-usuarios" hidden>
+      <section class="card" id="teamCard">
+        <h2>Usuarios</h2>
+        <p class="hint">Solo estos correos de Google pueden entrar. Los administradores además cambian vendedores, metas y tasas, los usuarios y pueden borrar trimestres del historial. Al propietario nadie lo puede quitar ni cambiar de rol.</p>
+        <table class="data" id="teamTable"><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th></th></tr></thead><tbody></tbody></table>
+        <div class="row gap wrap" id="teamAddRow" style="margin-top:12px">
+          <input type="text" id="teamName" placeholder="Nombre">
           <input type="email" id="teamEmail" placeholder="correo@gmail.com">
-          <button class="ghost" id="teamAdd">Agregar</button>
+          <button class="ghost" id="teamAdd">Agregar usuario</button>
         </div>
       </section>
+      </div>
+
+      <div class="ct" id="ct-historial" hidden>
+      <section class="card" id="histCard">
+        <div class="row between">
+          <h2>Historial de trimestres</h2>
+          <button class="ghost mini" id="histRefresh">Actualizar</button>
+        </div>
+        <p class="hint">Trimestres guardados por el equipo. Ábrelos para ver los resultados o descargar el mismo Excel, sin volver a cargar archivos.</p>
+        <div id="histList"></div>
+      </section>
+      </div>
     </div>
     </div>
   </main>
@@ -184,10 +193,10 @@
   <div id="busy" class="busy" hidden><div class="spinner"></div><div id="busyMsg">Procesando…</div></div>
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/firebase-config.js?v=4"></script>
-  <script src="js/cloud.js?v=4"></script>
-  <script src="js/engine.js?v=4"></script>
-  <script src="js/excel-export.js?v=4"></script>
-  <script src="js/app.js?v=4"></script>
+  <script src="js/firebase-config.js?v=5"></script>
+  <script src="js/cloud.js?v=5"></script>
+  <script src="js/engine.js?v=5"></script>
+  <script src="js/excel-export.js?v=5"></script>
+  <script src="js/app.js?v=5"></script>
 </body>
 </html>
