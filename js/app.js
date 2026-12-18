@@ -4,6 +4,14 @@
   const E = window.IBEngine;
   const $ = s => document.querySelector(s);
   const STORE = 'ibReporteTrimestral.v1';
+  // Correo válido: sin espacios, una @, dominio con punto y sin puntos repetidos ni en los extremos.
+  const okMail = m => /^[^\s@.]+(\.[^\s@.]+)*@[^\s@.]+(\.[^\s@.]+)+$/.test(m) && /\.[a-z]{2,}$/i.test(m);
+
+  // Si la hoja de estilos no cargó (p. ej. justo durante una publicación), se reintenta una vez.
+  if (!getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()) {
+    const l = document.querySelector('link[rel="stylesheet"]');
+    if (l) { const n = l.cloneNode(); n.href = l.href.split('?')[0] + '?r=' + Date.now(); document.head.appendChild(n); }
+  }
 
   const LIBS = [
     { global: 'XLSX', local: 'lib/xlsx.full.min.js', cdn: 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js' },
@@ -27,6 +35,15 @@
     cfgTab: 'vendedores'             // pestaña dentro de Configuración
   };
   const Cloud = window.IBCloud;
+  // Lo que usa el recorrido guiado (js/tour.js).
+  window.IBApp = {
+    state, go: (s, n) => go(s, n),
+    firstName: () => {
+      const me = Cloud && Cloud.ready && Cloud.email ? Cloud.email() : '';
+      const n = state.team && state.team.nombres && state.team.nombres[me];
+      return n ? n.trim().split(/\s+/)[0] : '';
+    }
+  };
   const canEditGeneral = () => !state.cloud || state.admin;
 
   // ───────── utilidades ─────────
@@ -534,13 +551,11 @@
     if (t === 'historial') loadHistoryList();
     if (t === 'usuarios') loadTeam();
   }
-  // La guía se abre sola la primera vez que se usa el sistema en este navegador.
-  const GUIA_KEY = 'ibGuiaVista';
-  function firstGuide() {
-    let vista = true;
-    try { vista = !!localStorage.getItem(GUIA_KEY); localStorage.setItem(GUIA_KEY, '1'); } catch (e) { /* ignorar */ }
-    if (!vista) go('guia');
-  }
+  // El recorrido guiado arranca solo la primera vez que se usa el sistema en este navegador.
+  function firstGuide() { if (window.IBTour) window.IBTour.first(); }
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-tour-start]') && window.IBTour) { e.preventDefault(); window.IBTour.start(); }
+  });
   // Menú del engrane (arriba a la derecha): Configuración, Guía y Salir.
   function gearOpen(open) {
     $('#gearMenu').hidden = !open; $('#gearBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -803,7 +818,7 @@
       e.preventDefault();
       const m = $('#mailAddr').value.trim().toLowerCase();
       const msg = $('#mailMsg');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { toast('Escribe un correo válido.', true); return; }
+      if (!okMail(m)) { toast('Escribe un correo válido.', true); return; }
       $('#mailSend').disabled = true;
       try {
         await Cloud.sendLink(m);
@@ -835,7 +850,7 @@
     $('#histBanner').addEventListener('click', e => { if (e.target.id === 'histBack') closeHistory(); });
     $('#teamAdd').addEventListener('click', () => {
       const m = $('#teamEmail').value.trim().toLowerCase(), nombre = $('#teamName').value.trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { toast('Escribe un correo válido.', true); return; }
+      if (!okMail(m)) { toast('Escribe un correo válido.', true); return; }
       const T = deep(state.team);
       if (T.emails.includes(m) || T.admins.includes(m)) { toast('Ese correo ya tiene acceso.'); return; }
       T.emails.push(m); T.nombres = T.nombres || {}; if (nombre) T.nombres[m] = nombre;

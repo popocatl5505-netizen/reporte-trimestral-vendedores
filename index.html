@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Reporte Trimestral de Vendedores · Indiana Brokers</title>
   <meta name="description" content="Herramienta que procesa en el navegador los reportes de operaciones y altas de clientes y genera el reporte trimestral de vendedores con bonos en Excel.">
-  <link rel="icon" type="image/png" href="img/favicon.png?v=10">
-  <link rel="stylesheet" href="css/app.css?v=10">
+  <link rel="icon" type="image/png" href="img/favicon.png?v=11">
+  <link rel="stylesheet" href="css/app.css?v=11">
 </head>
 <body>
   <header class="top">
     <div class="brand">
-      <img class="brand-logo" src="img/indiana-logo.png?v=10" alt="Indiana Brokers &amp; Logistic, LLC">
+      <img class="brand-logo" src="img/indiana-logo.png?v=11" alt="Indiana Brokers &amp; Logistic, LLC">
       <span class="brand-div"></span>
       <h1>Reporte Trimestral de Vendedores</h1>
     </div>
@@ -23,7 +23,7 @@
           <button class="gear-btn" id="gearBtn" title="Configuración, guía y salir" aria-label="Menú" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
           <div class="gear-menu" id="gearMenu" hidden>
             <button data-go="config">Configuración</button>
-            <button data-go="guia">Guía paso a paso</button>
+            <button data-tour-start>Guía paso a paso</button>
             <button id="signOut" class="gear-out" hidden>Salir</button>
           </div>
         </div>
@@ -44,7 +44,7 @@
     <div id="libStatus" class="notice" hidden></div>
 
     <section class="card gate" id="gate" hidden>
-      <img class="gate-logo" src="img/indiana-logo.png?v=10" alt="">
+      <img class="gate-logo" src="img/indiana-logo.png?v=11" alt="">
       <h2>Inicia sesión para usar el reporte</h2>
       <p class="hint" id="gateMsg">Conectando…</p>
       <div class="row gap">
@@ -72,7 +72,7 @@
       <section class="card" id="paso1">
         <div class="row between">
           <h2>Archivos</h2>
-          <button class="link" data-go="guia">¿Primera vez? Ver la guía paso a paso</button>
+          <button class="link" data-tour-start>¿Primera vez? Te acompaño paso a paso</button>
         </div>
         <p class="hint">Puedes soltar los 4 Excel juntos: el sistema reconoce cuál es cuál por sus columnas.</p>
         <label id="drop" class="drop">
@@ -273,8 +273,8 @@
       </section>
 
       <div class="actions">
-        <button class="primary big" data-go="calcular">Empezar: ir a Calcular</button>
-        <span class="hint">Puedes volver a esta guía cuando quieras desde el engrane ⚙.</span>
+        <button class="primary big" data-tour-start>Hacer el recorrido guiado</button>
+        <button class="ghost" data-go="calcular">Ir a Calcular</button>
       </div>
     </div>
   </main>
@@ -290,10 +290,11 @@
   <div id="busy" class="busy" hidden><div class="spinner"></div><div id="busyMsg">Procesando…</div></div>
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/firebase-config.js?v=10"></script>
-  <script src="js/cloud.js?v=10"></script>
-  <script src="js/engine.js?v=10"></script>
-  <script src="js/excel-export.js?v=10"></script>
-  <script src="js/app.js?v=10"></script>
+  <script src="js/firebase-config.js?v=11"></script>
+  <script src="js/cloud.js?v=11"></script>
+  <script src="js/engine.js?v=11"></script>
+  <script src="js/excel-export.js?v=11"></script>
+  <script src="js/tour.js?v=11"></script>
+  <script src="js/app.js?v=11"></script>
 </body>
 </html>
