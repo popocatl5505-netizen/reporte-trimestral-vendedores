@@ -32,7 +32,8 @@
     view: null, live: null,          // trimestre del historial que se está viendo / cálculo actual guardado
     historial: [], team: null,
     sec: 'calcular',                 // sección visible
-    cfgTab: 'vendedores'             // pestaña dentro de Configuración
+    cfgTab: 'vendedores',            // pestaña dentro de Configuración
+    fileVer: {}                      // versión compartida de cada archivo cargado (nube del equipo)
   };
   const Cloud = window.IBCloud;
   // Lo que usa el recorrido guiado (js/tour.js).
@@ -107,6 +108,7 @@
   async function addFiles(fileList, forced) {
     if (!window.XLSX) { toast('Aún no carga la librería de Excel. Revisa tu conexión y recarga.', true); return; }
     const files = [...fileList];
+    const nuevos = [];
     for (const file of files) {
       busy('Leyendo ' + file.name + '…'); await tick();
       try {
@@ -115,6 +117,7 @@
         if (type === 'desconocido') { toast('No reconocí «' + file.name + '». Súbelo en la casilla que corresponda.', true); continue; }
         wbk.type = type;
         state.files[type] = wbk;
+        if (!nuevos.includes(type)) nuevos.push(type);
         if (type === 'mensual') suggestPeriod(wbk);
       } catch (e) {
         console.error(e);
@@ -124,6 +127,60 @@
     busy(null);
     renderSlots();
     if (state.result) scheduleCalc(0);
+    if (state.cloud) for (const t of nuevos) await shareFile(t);
+  }
+
+  // ───────── archivos compartidos con el equipo ─────────
+  async function shareFile(type) {
+    const f = state.files[type]; if (!f) return;
+    const version = Cloud.newVersion();
+    state.fileVer[type] = version;              // así el aviso de la nube no lo vuelve a descargar
+    f.compartiendo = true; renderSlots();
+    try {
+      await Cloud.shareFile(type, f, version);
+      f.compartido = { por: Cloud.email(), fecha: new Date() };
+    } catch (e) {
+      console.error(e); delete state.fileVer[type];
+      toast('No se pudo compartir «' + f.name + '» con el equipo: ' + e.message, true);
+    }
+    f.compartiendo = false; renderSlots();
+  }
+  // Llega cada vez que alguien del equipo sube, cambia o quita un archivo, o calcula otro periodo.
+  let sharedQueue = Promise.resolve();
+  function onShared(docs) { sharedQueue = sharedQueue.then(() => applyShared(docs)).catch(e => console.error(e)); }
+  async function applyShared(docs) {
+    let changed = false;
+    for (const s of SLOTS) {
+      const m = docs[s.id];
+      if (m && m.version && m.version !== state.fileVer[s.id]) {
+        busy('Cargando «' + m.nombre + '», que compartió ' + nameOf(m.subidoPor) + '…'); await tick();
+        try {
+          const d = await Cloud.loadFile(s.id, m);
+          d.type = s.id; state.files[s.id] = d; state.fileVer[s.id] = m.version; changed = true;
+        } catch (e) { toast('No se pudo cargar el archivo compartido: ' + e.message, true); }
+        busy(null);
+      } else if (!m && state.fileVer[s.id]) {
+        delete state.files[s.id]; delete state.fileVer[s.id]; changed = true;
+      }
+      if (m && state.files[s.id] && state.fileVer[s.id] === m.version) {
+        state.files[s.id].compartido = { por: m.subidoPor, fecha: m.subido && m.subido.toDate ? m.subido.toDate() : new Date() };
+      }
+    }
+    const p = docs.periodo;
+    if (p && (+p.year !== +state.cfg.year || +p.quarter !== +state.cfg.quarter)) {
+      state.cfg.year = +p.year; state.cfg.quarter = +p.quarter; state.cfg.periodoElegido = true;
+      saveCfg(); renderConfig(); changed = changed || !!state.result || !!(state.files.mensual && state.files.altas);
+    }
+    renderSlots();
+    if (changed && state.files.mensual && state.files.altas && !state.view) {
+      const primera = !state.result;
+      await calc();
+      const touring = window.IBTour && window.IBTour.active();
+      if (primera && state.result && p && state.sec === 'calcular' && !touring) {
+        go('resultados');
+        toast('Este es el último cálculo del equipo (' + 'Q' + p.quarter + ' ' + p.year + (p.por ? ', de ' + nameOf(p.por) : '') + ').');
+      }
+    }
   }
 
   // Si nunca se eligió periodo, propone el último trimestre completo del reporte mensual.
@@ -148,7 +205,10 @@
   function renderSlots() {
     $('#slots').innerHTML = SLOTS.map(s => {
       const f = state.files[s.id];
-      const info = f ? esc(f.name) + ' · ' + f.sheets.length + ' hoja(s)' : 'Sin archivo';
+      const fmtF = d => d ? d.toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+      const info = (f ? esc(f.name) + ' · ' + f.sheets.length + ' hoja(s)' : 'Sin archivo') +
+        (f && f.compartiendo ? '<div class="shared-tag wait">Compartiendo con el equipo…</div>'
+          : f && f.compartido ? '<div class="shared-tag">Compartido · ' + esc(nameOf(f.compartido.por)) + (f.compartido.fecha ? ', ' + esc(fmtF(f.compartido.fecha)) : '') + '</div>' : '');
       return '<div class="slot' + (f ? ' ok' : '') + '">' +
         '<div class="slot-head"><span class="slot-title">' + esc(s.titulo) + '</span>' +
         '<span class="tag ' + (f ? 'ok' : s.req ? 'req' : '') + '">' + (f ? 'Listo' : s.req ? 'Requerido' : 'Opcional') + '</span></div>' +
@@ -407,7 +467,15 @@
     });
     $('#slots').addEventListener('click', e => {
       const q = e.target.dataset.quitar;
-      if (q) { e.preventDefault(); delete state.files[q]; renderSlots(); if (state.result) scheduleCalc(0); }
+      if (q) {
+        e.preventDefault();
+        if (state.cloud && state.fileVer[q]) {
+          if (!arm(e.target, '¿Quitar para todos? Clic otra vez', 'Quitar')) return;
+          delete state.fileVer[q];
+          Cloud.unshareFile(q).catch(err => toast('No se pudo quitar de la nube: ' + err.message, true));
+        }
+        delete state.files[q]; renderSlots(); if (state.result) scheduleCalc(0);
+      }
     });
 
     $('#year').addEventListener('change', e => { state.cfg.year = +e.target.value; state.cfg.periodoElegido = true; onConfigChange(); });
@@ -488,7 +556,9 @@
       renderConfig(); onConfigChange();
     });
 
-    $('#calc').addEventListener('click', () => { if (canEditGeneral()) state.cfg.vendedores = state.cfg.vendedores.filter(v => v.nombre.trim()); renderConfig(); saveCfg(); pushGeneral(); calc().then(() => { if (state.result) go('resultados'); }); });
+    $('#calc').addEventListener('click', () => { if (canEditGeneral()) state.cfg.vendedores = state.cfg.vendedores.filter(v => v.nombre.trim()); renderConfig(); saveCfg(); pushGeneral();
+      if (state.cloud) Cloud.savePeriodo(+state.cfg.year, +state.cfg.quarter).catch(e => console.error(e));
+      calc().then(() => { if (state.result) go('resultados'); }); });
     $('#download').addEventListener('click', download);
 
     $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.tab = b.dataset.tab; renderTabs(); });
@@ -674,7 +744,7 @@
     const box = $('#cloudBox');
     box.hidden = !C.user; $('#signOut').hidden = !C.user;
     if (!C.user) {
-      showGate('Entra con el correo que tu administrador dio de alta. Los Excel se siguen procesando en tu computadora.', ['#signIn', '#mailBox']);
+      showGate('Entra con el correo que tu administrador dio de alta. Los archivos y el reporte se guardan en la nube privada del equipo.', ['#signIn', '#mailBox']);
       return;
     }
     if (C.role === 'sin-acceso') {
@@ -822,6 +892,7 @@
       // En computadoras compartidas no se dejan vendedores ni decisiones guardados.
       try { localStorage.removeItem(STORE); } catch (e) { /* ignorar */ }
       state.cfg = deep(E.DEFAULT_CONFIG); state.result = null; state.view = null; state.live = null;
+      state.files = {}; state.fileVer = {}; renderSlots();
       $('#histBanner').hidden = true; document.body.classList.remove('viewing'); go('calcular'); renderConfig();
       Cloud.signOut();
     };
@@ -899,10 +970,10 @@
   }
 
   function startCloud() {
-    $('#privacy').textContent = 'Los Excel se procesan en esta computadora. En la nube solo se guardan configuración, decisiones e historial.';
+    $('#privacy').textContent = 'Los archivos que cargas se comparten con tu equipo: todos ven lo mismo sin volver a subirlos.';
     showGate('Conectando…', []);
     bindCloud();
-    Cloud.start({ onAuth, onGeneral, onDecisiones, onError: e => toast('Error de la nube: ' + e.message, true) })
+    Cloud.start({ onAuth, onGeneral, onDecisiones, onShared, onError: e => toast('Error de la nube: ' + e.message, true) })
       .catch(e => { console.error(e); showGate('No se pudo conectar con la nube (' + esc(e.message) + '). Revisa tu internet y recarga, o trabaja sin conexión con lo guardado en este navegador.', ['#offline']); });
   }
 

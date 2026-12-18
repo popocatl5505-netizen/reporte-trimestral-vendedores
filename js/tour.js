@@ -26,7 +26,7 @@
       sec: 'calcular', el: '#drop',
       title: 'Carga los Excel',
       text: 'Arrastra aquí los archivos del periodo (todos juntos) o haz clic para elegirlos. Los obligatorios son el ' +
-        '<b>Reporte mensual IBL</b> y las <b>Altas de clientes Indiana Brokers</b>; el resumen de altas y la facturación de otras empresas son opcionales.',
+        '<b>Reporte mensual IBL</b> y las <b>Altas de clientes Indiana Brokers</b>; el resumen de altas y la facturación de otras empresas son opcionales. Lo que cargues queda guardado para todo el equipo; si alguien ya los subió, aparecen solos.',
       wait: () => st().files.mensual && st().files.altas,
       waiting: () => 'Esperando: ' + [['mensual', 'Reporte mensual IBL'], ['altas', 'Altas de clientes']].filter(([k]) => !st().files[k]).map(x => x[1]).join(' y '),
       doneMsg: 'Archivos listos.'

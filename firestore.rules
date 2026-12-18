@@ -50,6 +50,13 @@ service cloud.firestore {
       allow read, write: if esMiembro();
     }
 
+    // Archivos y periodo compartidos: cualquiera del equipo los sube, cambia o quita.
+    match /compartido/{doc} {
+      allow read, write: if esMiembro();
+      match /partes/{parte} {
+        allow read, write: if esMiembro();
+      }
+    }
     match /historial/{id} {
       allow read, create, update: if esMiembro();
       allow delete: if esAdmin();

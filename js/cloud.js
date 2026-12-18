@@ -4,7 +4,9 @@
  *   config/general       vendedores, tasas, excluirCancelados (solo administradores)
  *   config/decisiones    { aprox{}, fecha{}, persona{}, asignaciones{} } (todo el equipo)
  *   historial/{AAAA-Qn}  resumen del trimestre + partes/{i} con el resultado completo (gzip)
- * Los Excel nunca se suben: se procesan en el navegador.
+ *   compartido/{slot}    último archivo cargado de cada tipo (ya leído, gzip) + partes/{version-i}
+ *   compartido/periodo   último año y trimestre calculado
+ * Así todo el equipo ve los mismos archivos y el mismo cálculo sin volver a subirlos.
  */
 (function () {
   'use strict';
@@ -47,6 +49,10 @@
       if (C.role === 'sin-acceso') return;
       unsub.push(F.onSnapshot(F.doc(db, 'config', 'general'), s => h.onGeneral(s.exists() ? s.data() : null), e => h.onError(e)));
       unsub.push(F.onSnapshot(F.doc(db, 'config', 'decisiones'), s => h.onDecisiones(s.exists() ? s.data() : {}), e => h.onError(e)));
+      if (h.onShared) unsub.push(F.onSnapshot(F.collection(db, 'compartido'), s => {
+        const docs = {}; s.docs.forEach(d => { docs[d.id] = d.data(); });
+        h.onShared(docs);
+      }, e => h.onError(e)));
     });
   };
 
@@ -108,6 +114,44 @@
       for (const [k, v] of Object.entries(m)) data[grupo][k] = v == null ? F.deleteField() : v;
     }
     return F.setDoc(F.doc(db, 'config', 'decisiones'), data, { merge: true });
+  };
+
+  // ── archivos compartidos con el equipo ──
+  // Las partes llevan la versión en su id: quien esté leyendo nunca mezcla un archivo viejo con uno nuevo.
+  C.newVersion = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  C.shareFile = async function (slot, wbk, version) {
+    const bytes = await gzip(JSON.stringify({ name: wbk.name, size: wbk.size, sheets: wbk.sheets }));
+    version = version || C.newVersion();
+    const n = Math.ceil(bytes.length / PART);
+    const col = F.collection(db, 'compartido', slot, 'partes');
+    for (let i = 0; i < n; i++) {
+      await F.setDoc(F.doc(col, version + '-' + i), { i, n, datos: F.Bytes.fromUint8Array(bytes.subarray(i * PART, (i + 1) * PART)) });
+    }
+    const meta = { nombre: wbk.name, tamano: wbk.size || 0, version, partes: n, kb: Math.round(bytes.length / 1024), subidoPor: email(), subido: F.serverTimestamp() };
+    await F.setDoc(F.doc(db, 'compartido', slot), meta);
+    // Borra las partes de versiones anteriores.
+    const old = await F.getDocs(col);
+    await Promise.all(old.docs.filter(d => !d.id.startsWith(version + '-')).map(d => F.deleteDoc(d.ref)));
+    return meta;
+  };
+  C.loadFile = async function (slot, meta) {
+    const parts = [];
+    for (let i = 0; i < meta.partes; i++) {
+      const d = await F.getDoc(F.doc(db, 'compartido', slot, 'partes', meta.version + '-' + i));
+      if (!d.exists()) throw new Error('el archivo compartido está incompleto; pide que lo vuelvan a subir');
+      parts.push(d.data().datos.toUint8Array());
+    }
+    const all = new Uint8Array(parts.reduce((a, p) => a + p.length, 0));
+    let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+    return JSON.parse(await gunzip(all));
+  };
+  C.unshareFile = async function (slot) {
+    await F.deleteDoc(F.doc(db, 'compartido', slot));
+    const old = await F.getDocs(F.collection(db, 'compartido', slot, 'partes'));
+    await Promise.all(old.docs.map(d => F.deleteDoc(d.ref)));
+  };
+  C.savePeriodo = function (year, quarter) {
+    return F.setDoc(F.doc(db, 'compartido', 'periodo'), { year, quarter, por: email(), fecha: F.serverTimestamp() });
   };
 
   // ── historial ──

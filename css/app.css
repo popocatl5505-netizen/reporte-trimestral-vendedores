@@ -354,3 +354,8 @@ button.danger {
 }
 button.danger:hover { background: #a93226; }
 button.ok-done { color: var(--green); border-color: #bcd3c3; background: var(--green-soft); font-weight: 600; }
+
+/* Archivos compartidos con el equipo */
+.shared-tag { margin-top: 4px; font-size: 11.5px; color: var(--accent); font-weight: 600; }
+.shared-tag::before { content: '☁ '; }
+.shared-tag.wait { color: var(--amber); }
