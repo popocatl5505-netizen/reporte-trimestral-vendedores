@@ -250,3 +250,24 @@ body.viewing .dec button, body.viewing .decbar button, body.viewing .assign, bod
 .badge.own { background: var(--gold-soft); color: #6e5f1f; border: 1px solid var(--gold); }
 input.tname { min-width: 200px; }
 #teamName { min-width: 200px; }
+
+/* Guía paso a paso */
+.nav-help { color: var(--accent) !important; }
+.row.between { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.guide { list-style: none; counter-reset: paso; margin: 0 0 18px; padding: 0; display: grid; gap: 12px; }
+.guide > li {
+  counter-increment: paso; position: relative; background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 16px 20px 16px 66px;
+}
+.guide > li::before {
+  content: counter(paso); position: absolute; left: 20px; top: 15px; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--accent); color: #fff; font-weight: 650; display: grid; place-items: center; font-size: 14px;
+  box-shadow: 0 0 0 3px var(--gold-soft), 0 0 0 4px var(--gold);
+}
+.guide h3, .guide-admin h3, .guide-tips h3 { font-size: 15px; font-weight: 600; color: var(--accent); margin: 3px 0 6px; }
+.guide p, .guide li, .guide-admin li, .guide-tips li { font-size: 13.5px; line-height: 1.55; color: var(--ink); }
+.guide p { margin: 0 0 6px; }
+.guide ul, .guide-admin ul, .guide-tips ul { margin: 4px 0 6px; padding-left: 18px; }
+.guide ul li { margin: 2px 0; }
+.guide-admin { border-left: 3px solid var(--gold); }
+.guide-tips { margin-top: 12px; }

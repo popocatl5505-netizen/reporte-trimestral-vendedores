@@ -504,7 +504,7 @@
   }
 
   // ───────── secciones ─────────
-  const SECS = ['calcular', 'resultados', 'revision', 'config'];
+  const SECS = ['calcular', 'resultados', 'revision', 'config', 'guia'];
   const CFG_TABS = ['vendedores', 'usuarios', 'historial'];
   const NEEDS_RESULT = { resultados: true, revision: true };
   // Direcciones: #calcular, #resultados, #revision, #config-vendedores, #config-usuarios, #config-historial
