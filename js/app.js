@@ -22,7 +22,8 @@
     cloud: false, admin: false,      // sesión en la nube con acceso / con rol de administrador
     lastGeneral: null, decInit: false,
     view: null, live: null,          // trimestre del historial que se está viendo / cálculo actual guardado
-    historial: [], team: null
+    historial: [], team: null,
+    sec: 'calcular'                  // sección visible
   };
   const Cloud = window.IBCloud;
   const canEditGeneral = () => !state.cloud || state.admin;
@@ -168,6 +169,10 @@
     ['#tasa1', '#tasa2', '#excluirCanc', '#addVend', '#resetCfg', '#importCfg'].forEach(sel => { $(sel).disabled = ro; });
     $('#addVend').hidden = ro; $('#resetCfg').hidden = ro; $('#importCfg').parentElement.hidden = ro;
     $('#soloAdmin').hidden = !(state.cloud && ro);
+    const nv = cfg.vendedores.filter(v => v.nombre && v.nombre.trim()).length;
+    $('#cfgSummary').innerHTML = (nv ? 'Se miden <b>' + nv + ' vendedor(es)</b>' : '<b>Todavía no hay vendedores</b>') +
+      ' · tasas ' + pct(cfg.tasaAnio1) + ' Año 1 y ' + pct(cfg.tasaAnio2) + ' Año 2 · ' + (cfg.excluirCancelados ? 'sin' : 'con') + ' facturas canceladas. ' +
+      '<button class="link" data-go="config">' + (ro ? 'Ver' : 'Cambiar') + ' en Configuración</button>';
   }
 
   function onConfigChange() { saveCfg(); pushGeneral(); if (state.result) scheduleCalc(350); }
@@ -199,8 +204,8 @@
   // ───────── resultados ─────────
   function renderResults() {
     const R = state.result, P = R.period, K = R.kpis;
-    $('#resultados').hidden = false;
-    $('#resultados').classList.toggle('viewing', !!state.view);
+    document.body.classList.toggle('viewing', !!state.view);
+    $('#revTitle').textContent = 'Revisión ' + P.label;
     const hb = $('#histBanner');
     if (state.view) {
       const v = state.view;
@@ -248,7 +253,7 @@
     }).join('');
 
     renderTabs();
-    $('#dlbar').hidden = false;
+    updateNav();
     $('#dlName').textContent = fileName();
     $('#dlInfo').textContent = 'Dashboard, bonificación, hoja por vendedor, revisión de datos y detalle de operaciones';
   }
@@ -285,6 +290,8 @@
 
   function renderTabs() {
     const R = state.result;
+    const pend = TABS.filter(t => t.warn && t.id !== 'sin').reduce((n, t) => n + t.count(R), 0);
+    $('#navPend').hidden = !pend; $('#navPend').textContent = pend;
     $('#tabs').innerHTML = TABS.map(t => {
       const n = t.count(R);
       return '<button data-tab="' + t.id + '" class="' + (state.tab === t.id ? 'on' : '') + '">' + t.label + ' <span class="cnt' + (t.warn && n ? ' warn' : '') + '">' + n + '</span></button>';
@@ -451,7 +458,7 @@
       renderConfig(); onConfigChange();
     });
 
-    $('#calc').addEventListener('click', () => { if (canEditGeneral()) state.cfg.vendedores = state.cfg.vendedores.filter(v => v.nombre.trim()); renderConfig(); saveCfg(); pushGeneral(); calc().then(() => $('#resultados').scrollIntoView({ behavior: 'smooth' })); });
+    $('#calc').addEventListener('click', () => { if (canEditGeneral()) state.cfg.vendedores = state.cfg.vendedores.filter(v => v.nombre.trim()); renderConfig(); saveCfg(); pushGeneral(); calc().then(() => { if (state.result) go('resultados'); }); });
     $('#download').addEventListener('click', download);
 
     $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.tab = b.dataset.tab; renderTabs(); });
@@ -494,6 +501,35 @@
     });
     $('#tabBody').addEventListener('change', e => { if (e.target.id === 'soloImp') { state.soloImportantes = e.target.checked; renderTabBody(); } });
   }
+
+  // ───────── secciones ─────────
+  const SECS = ['calcular', 'resultados', 'revision', 'historial', 'config'];
+  const NEEDS_RESULT = { resultados: true, revision: true };
+  function go(sec, noHash) {
+    if (!SECS.includes(sec)) sec = 'calcular';
+    if (NEEDS_RESULT[sec] && !state.result) sec = 'calcular';
+    if (sec === 'historial' && !state.cloud) sec = 'calcular';
+    state.sec = sec;
+    SECS.forEach(x => { $('#sec-' + x).hidden = x !== sec; });
+    updateNav();
+    if (!noHash && location.hash !== '#' + sec) history.replaceState(null, '', '#' + sec);
+    window.scrollTo(0, 0);
+    if (sec === 'historial') loadHistoryList();
+  }
+  function updateNav() {
+    document.querySelectorAll('#nav [data-go]').forEach(b => {
+      b.classList.toggle('on', b.dataset.go === state.sec);
+      const off = NEEDS_RESULT[b.dataset.go] && !state.result;
+      b.disabled = !!off;
+      b.title = off ? 'Primero calcula un trimestre (o abre uno del historial)' : '';
+    });
+    $('#dlbar').hidden = !(state.result && NEEDS_RESULT[state.sec] && !$('#app').hidden);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-go]');
+    if (b && !b.disabled) { e.preventDefault(); go(b.dataset.go); }
+  });
+  window.addEventListener('hashchange', () => go(location.hash.slice(1), true));
 
   // ───────── nube (Firestore) ─────────
   const DEC_GRUPO = { decisiones: 'aprox', decisionesFecha: 'fecha', decisionesPersona: 'persona', asignaciones: 'asignaciones' };
@@ -559,7 +595,7 @@
   }
 
   function showGate(msg, buttons) {
-    $('#gate').hidden = false; $('#app').hidden = true; $('#dlbar').hidden = true;
+    $('#gate').hidden = false; $('#app').hidden = true; $('#nav').hidden = true; $('#dlbar').hidden = true;
     $('#gateMsg').innerHTML = msg;
     ['#signIn', '#createTeam', '#signOut2', '#offline'].forEach(s => { $(s).hidden = !buttons.includes(s); });
   }
@@ -578,9 +614,9 @@
     }
     state.cloud = true; state.admin = C.role === 'admin';
     $('#cloudUser').innerHTML = '<span class="dot"></span>' + esc(C.user.email) + ' · ' + (state.admin ? 'Administrador' : 'Miembro');
-    $('#gate').hidden = true; $('#app').hidden = false;
-    $('#dlbar').hidden = !state.result;
-    $('#histCard').hidden = false; $('#teamCard').hidden = !state.admin;
+    $('#gate').hidden = true; $('#app').hidden = false; $('#nav').hidden = false;
+    $('#navHist').hidden = false; $('#teamCard').hidden = !state.admin;
+    if (location.hash === '#historial') go('historial', true); else updateNav();
     renderConfig();
     if (state.result) renderResults();
     loadHistoryList();
@@ -643,7 +679,7 @@
       state.view = meta; state.result = R; state.tab = 'aprox';
       renderResults();
       busy(null);
-      $('#resultados').scrollIntoView({ behavior: 'smooth' });
+      go('resultados');
     } catch (e) {
       console.error(e); busy(null); toast('No se pudo abrir: ' + e.message, true);
     }
@@ -651,7 +687,7 @@
   function closeHistory() {
     state.view = null; state.result = state.live; state.live = null;
     if (state.result) { renderResults(); scheduleCalc(0); }
-    else { $('#resultados').hidden = true; $('#dlbar').hidden = true; }
+    else { document.body.classList.remove('viewing'); $('#histBanner').hidden = true; go('calcular'); }
   }
 
   // ── equipo ──
@@ -681,7 +717,7 @@
       // En computadoras compartidas no se dejan vendedores ni decisiones guardados.
       try { localStorage.removeItem(STORE); } catch (e) { /* ignorar */ }
       state.cfg = deep(E.DEFAULT_CONFIG); state.result = null; state.view = null; state.live = null;
-      $('#resultados').hidden = true; renderConfig();
+      $('#histBanner').hidden = true; document.body.classList.remove('viewing'); go('calcular'); renderConfig();
       Cloud.signOut();
     };
     $('#signOut').addEventListener('click', out);
@@ -690,7 +726,7 @@
       try { await Cloud.createTeam(); toast('Equipo creado. Eres el administrador.'); location.reload(); }
       catch (e) { toast('Ya existe un equipo: pide a un administrador que agregue tu correo.', true); }
     });
-    $('#offline').addEventListener('click', () => { $('#gate').hidden = true; $('#app').hidden = false; $('#cloudBox').hidden = true; });
+    $('#offline').addEventListener('click', () => { $('#gate').hidden = true; $('#app').hidden = false; $('#nav').hidden = false; $('#cloudBox').hidden = true; updateNav(); });
     $('#saveHist').addEventListener('click', saveHistory);
     $('#histRefresh').addEventListener('click', loadHistoryList);
     $('#histList').addEventListener('click', async e => {
@@ -704,7 +740,7 @@
         busy(null); loadHistoryList();
       }
     });
-    $('#resultados').addEventListener('click', e => { if (e.target.id === 'histBack') closeHistory(); });
+    $('#histBanner').addEventListener('click', e => { if (e.target.id === 'histBack') closeHistory(); });
     $('#teamAdd').addEventListener('click', () => {
       const m = $('#teamEmail').value.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { toast('Escribe un correo válido.', true); return; }
@@ -739,6 +775,7 @@
   renderSlots();
   renderConfig();
   bind();
+  go(location.hash.slice(1), true);
   loadLibs();
   if (Cloud && Cloud.enabled) startCloud();
 })();
