@@ -387,14 +387,18 @@
           facturado: col.facturado >= 0 ? parseMoney(row[col.facturado]) : 0,
           moneda: col.moneda >= 0 ? clean(row[col.moneda]) : ''
         };
-        // Cada aviso de fecha lleva un id estable (origen + campo + tipo + valor original) para
-        // recordar la decisión. Aceptar = se usa la fecha propuesta; Rechazar = se usa la alternativa
+        // Cada aviso de fecha lleva un id estable (cliente + campo + tipo + valor original) para recordar
+        // la decisión aunque en el siguiente archivo el cliente esté en otra fila u hoja. `legado` es el
+        // id anterior, que incluía la fila: la app lo convierte al nuevo. Aceptar = se usa la fecha propuesta; Rechazar = se usa la alternativa
         // descrita en siRechaza. note() devuelve true si el aviso está rechazado.
         const note = (tipo, campo, raw, date, nota, siRechaza) => {
           const original = rawToText(raw);
-          const id = [where, campo, tipo, original].join('|');
-          const decision = siRechaza ? (decF[id] || '') : (decF[id] === 'aceptar' ? 'aceptar' : '');
-          fechaIssues.push({ id, tipo, where, cliente, campo, original, interpretada: date ? fmtDate(date) : '', nota, siRechaza: siRechaza || '', decision });
+          const id = [e.keys.key || clean(cliente), campo, tipo === 'anio' ? tipo + sheetYear : tipo, original].join('|');
+          const viejo = [where, campo, tipo, original].join('|');
+          const legado = !decF[id] && decF[viejo] ? viejo : '';
+          const guardada = decF[id] || decF[viejo] || '';
+          const decision = siRechaza ? guardada : (guardada === 'aceptar' ? 'aceptar' : '');
+          fechaIssues.push({ id, legado, tipo, where, cliente, campo, original, interpretada: date ? fmtDate(date) : '', nota, siRechaza: siRechaza || '', decision });
           return decision === 'rechazar';
         };
         if (a.kind === 'texto' && note('texto', 'Fecha de alta', a.raw, a.date, 'Venía como texto; se convirtió a fecha', 'La fecha de alta queda vacía')) e.fechaAlta = null;
@@ -529,7 +533,7 @@
     // La lista de vendedores no va en el código: se captura en la app o se importa
     // con «Importar configuración» (archivo .json que se comparte por fuera).
     vendedores: [],
-    decisiones: {},         // clave cliente → 'aceptar' | 'rechazar' para empates aproximados
+    decisiones: {},         // «cliente→cliente en altas» → 'aceptar' | 'rechazar' para empates aproximados
     decisionesFecha: {},    // id de aviso de fecha → 'aceptar' | 'rechazar'
     decisionesPersona: {},  // nombre de vendedor (limpio) → 'aceptar' | 'rechazar' la unificación
     asignaciones: {}  // clave cliente → { vendedor, fecha (yyyy-mm-dd) } para clientes sin alta
@@ -606,9 +610,12 @@
       const manual = cfg.asignaciones && cfg.asignaciones[ck];
       let m = matchClient(name, idx);
       if (m && m.metodo === 'aproximado') {
-        const dec = (cfg.decisiones && cfg.decisiones[ck]) || '';
+        // La decisión vale para esta pareja de nombres: si otro archivo propone un cliente distinto, se vuelve a preguntar.
+        const decs = cfg.decisiones || {}, id = ck + '→' + m.alta.keys.key;
+        const legado = !decs[id] && decs[ck] ? ck : '';
+        const dec = decs[id] || decs[ck] || '';
         const rech = dec === 'rechazar';
-        aproximados.push({ clave: ck, cliente: name, alta: m.alta.cliente, vendedor: m.alta.vendedor, where: m.alta.where, motivo: m.motivo, score: m.score, ops: opsCountByClient.get(name), aceptado: !rech, decision: dec });
+        aproximados.push({ clave: id, legado, cliente: name, alta: m.alta.cliente, vendedor: m.alta.vendedor, where: m.alta.where, motivo: m.motivo, score: m.score, ops: opsCountByClient.get(name), aceptado: !rech, decision: dec });
         if (rech) m = null;
       }
       if (manual && manual.vendedor && !m) {

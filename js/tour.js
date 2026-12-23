@@ -77,9 +77,9 @@
         '<b>Fechas corregidas</b> y <b>Nombres unificados</b>: arreglos que hizo el sistema. <b>Todos los ejecutivos</b> es solo consulta.'
     },
     {
-      sec: 'revision', el: () => $('#tabBody .dec') || $('#tabBody'), need: hasResult,
+      sec: 'revision', el: () => $('#tabBody .dec-pend .dec') || $('#tabBody'), need: hasResult,
       title: 'Aceptar o rechazar',
-      text: 'Si la corrección está bien, <b>Aceptar</b>; si no, <b>Rechazar</b>. Cada decisión recalcula el reporte al momento y queda guardada para todo el equipo. ' +
+      text: 'Si la corrección está bien, <b>Aceptar</b>; si no, <b>Rechazar</b>. Cada decisión recalcula el reporte al momento y queda guardada para todo el equipo: al subir otro archivo solo te pregunta lo nuevo. ' +
         'Si estás de acuerdo con todo, usa <b>Aceptar los N pendientes</b>. Lo pendiente cuenta como aceptado.'
     },
     {

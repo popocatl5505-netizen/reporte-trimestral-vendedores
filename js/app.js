@@ -272,6 +272,7 @@
       };
       const R = E.build(input, state.cfg);
       if (state.view) state.live = R; else { state.result = R; renderResults(); }
+      migrarDec(R);
     } catch (e) {
       console.error(e);
       toast('Error al calcular: ' + e.message, true);
@@ -355,7 +356,7 @@
 
   // Decisiones de revisión: dónde se guarda cada tipo dentro de la configuración.
   const DEC_STORE = { aprox: 'decisiones', fecha: 'decisionesFecha', persona: 'decisionesPersona' };
-  const PEND_HINT = ' Lo pendiente se calcula con la propuesta del sistema, como si estuviera aceptado. Las decisiones se recuerdan para el siguiente trimestre.';
+  const PEND_HINT = ' Lo pendiente se calcula con la propuesta del sistema, como si estuviera aceptado. Lo que ya revisaste queda guardado para todo el equipo: al subir otro archivo solo se pregunta lo nuevo.';
 
   function decCell(kind, key, dec, conAlternativa) {
     const k = esc(key);
@@ -369,8 +370,16 @@
     const pend = rows.filter(r => !r.decision), acc = rows.filter(r => r.decision === 'aceptar').length, rec = rows.filter(r => r.decision === 'rechazar').length;
     state.bulk = state.bulk || {};
     state.bulk[kind] = pend.map(keyOf);
-    return '<div class="toolbar decbar"><span class="hint"><b>' + pend.length + '</b> pendiente(s) · ' + acc + ' aceptado(s) · ' + rec + ' rechazado(s)</span>' +
+    return '<div class="toolbar decbar"><span class="hint"><b>' + pend.length + '</b> por revisar · ' + acc + ' aceptado(s) · ' + rec + ' rechazado(s)</span>' +
       (pend.length ? '<button class="ghost mini" data-bulk="' + kind + '">Aceptar los ' + pend.length + ' pendientes</button>' : '') + '</div>';
+  }
+
+  // Primero lo que falta por revisar; lo ya decidido (hoy o con archivos anteriores) queda plegado abajo.
+  function decTables(kind, rows, head, rowHtml) {
+    const pend = rows.filter(r => !r.decision), done = rows.filter(r => r.decision);
+    const tabla = L => '<table class="data"><thead><tr>' + head + '</tr></thead><tbody>' + L.map(rowHtml).join('') + '</tbody></table>';
+    return (pend.length ? '<div class="dec-pend">' + tabla(pend) + '</div>' : '<div class="all-done">✓ Ya está todo revisado aquí. No hay nada nuevo por confirmar.</div>') +
+      (done.length ? '<details class="dec-done" data-done="' + kind + '"' + (state.verRevisados && state.verRevisados[kind] ? ' open' : '') + '><summary>Ya revisados (' + done.length + ') · ábrelo si quieres cambiar alguno</summary>' + tabla(done) + '</details>' : '');
   }
 
   function renderTabs() {
@@ -394,9 +403,9 @@
     if (state.tab === 'aprox') {
       const rows = R.revision.aproximados;
       b.innerHTML = '<p class="hint">Nombres de cliente que no son idénticos al reporte de altas pero se parecen. <b>Aceptar</b>: el cliente cuenta para el vendedor de altas. <b>Rechazar</b>: no es el mismo cliente y se queda con el ejecutivo de la operación.' + PEND_HINT + '</p>' +
-        (rows.length ? decBar('aprox', rows, a => a.clave) + '<table class="data"><thead><tr><th>Cliente en operación</th><th>Cliente en altas</th><th>Vendedor</th><th>Motivo</th><th class="num-r">Ops</th><th>Decisión</th></tr></thead><tbody>' +
-          rows.map(a => '<tr class="' + (a.aceptado ? '' : 'rej') + '"><td>' + esc(a.cliente) + '</td><td>' + esc(a.alta) + '</td><td>' + esc(a.vendedor) + '</td><td><span class="pill">' + esc(a.motivo) + '</span></td><td class="num-r">' + int(a.ops) + '</td>' +
-            '<td class="ns">' + decCell('aprox', a.clave, a.decision) + '</td></tr>').join('') + '</tbody></table>'
+        (rows.length ? decBar('aprox', rows, a => a.clave) + decTables('aprox', rows, '<th>Cliente en operación</th><th>Cliente en altas</th><th>Vendedor</th><th>Motivo</th><th class="num-r">Ops</th><th>Decisión</th>',
+          a => '<tr class="' + (a.aceptado ? '' : 'rej') + '"><td>' + esc(a.cliente) + '</td><td>' + esc(a.alta) + '</td><td>' + esc(a.vendedor) + '</td><td><span class="pill">' + esc(a.motivo) + '</span></td><td class="num-r">' + int(a.ops) + '</td>' +
+            '<td class="ns">' + decCell('aprox', a.clave, a.decision) + '</td></tr>')
           : '<div class="empty">No hay empates aproximados.</div>');
     } else if (state.tab === 'sin') {
       const f = E.clean(state.filtroSin);
@@ -420,9 +429,9 @@
       const rows = state.soloImportantes ? all.filter(x => x.tipo !== 'texto') : all;
       b.innerHTML = '<p class="hint">Fechas del reporte de altas que venían como texto («11-Enero-23», «7/Marzo/2024», «10-2-26») se convierten solas; aquí también salen las que el sistema corrigió o que conviene revisar. <b>Aceptar</b>: se usa la fecha propuesta. <b>Rechazar</b>: se hace lo que dice la columna «Si rechazas».' + PEND_HINT + '</p>' +
         '<div class="toolbar"><label class="check" style="margin:0"><input type="checkbox" id="soloImp"' + (state.soloImportantes ? ' checked' : '') + '> Solo correcciones y alertas (' + all.filter(x => x.tipo !== 'texto').length + ')</label><span class="hint">Total de fechas convertidas de texto: ' + all.filter(x => x.tipo === 'texto').length + '</span></div>' +
-        (rows.length ? decBar('fecha', rows, x => x.id) + '<table class="data"><thead><tr><th>Cliente</th><th>Campo</th><th>Valor original</th><th>Fecha propuesta</th><th>Nota</th><th>Si rechazas</th><th>Decisión</th></tr></thead><tbody>' +
-          rows.map(x => '<tr class="' + (x.decision === 'rechazar' ? 'rej' : '') + '"><td>' + esc(x.cliente) + '<div class="hint">' + esc(x.where) + '</div></td><td>' + esc(x.campo) + '</td><td>' + esc(x.original) + '</td><td>' + esc(x.interpretada) + '</td><td>' + (x.tipo === 'texto' ? esc(x.nota) : '<span class="pill">' + esc(x.nota) + '</span>') + '</td>' +
-            '<td class="ns hint">' + esc(x.siRechaza || 'No hay otra fecha que usar') + '</td><td class="ns">' + decCell('fecha', x.id, x.decision, !!x.siRechaza) + '</td></tr>').join('') + '</tbody></table>'
+        (rows.length ? decBar('fecha', rows, x => x.id) + decTables('fecha', rows, '<th>Cliente</th><th>Campo</th><th>Valor original</th><th>Fecha propuesta</th><th>Nota</th><th>Si rechazas</th><th>Decisión</th>',
+          x => '<tr class="' + (x.decision === 'rechazar' ? 'rej' : '') + '"><td>' + esc(x.cliente) + '<div class="hint">' + esc(x.where) + '</div></td><td>' + esc(x.campo) + '</td><td>' + esc(x.original) + '</td><td>' + esc(x.interpretada) + '</td><td>' + (x.tipo === 'texto' ? esc(x.nota) : '<span class="pill">' + esc(x.nota) + '</span>') + '</td>' +
+            '<td class="ns hint">' + esc(x.siRechaza || 'No hay otra fecha que usar') + '</td><td class="ns">' + decCell('fecha', x.id, x.decision, !!x.siRechaza) + '</td></tr>')
           : '<div class="empty">Nada que revisar.</div>');
     } else if (state.tab === 'ejec') {
       b.innerHTML = '<table class="data"><thead><tr><th>Ejecutivo</th><th class="num-r">Altas</th><th class="num-r">Iniciaron</th><th class="num-r">Ops</th><th class="num-r">Facturación</th><th class="num-r">Utilidad</th><th class="num-r">% Util.</th><th class="num-r">Ticket prom.</th></tr></thead><tbody>' +
@@ -430,8 +439,8 @@
     } else if (state.tab === 'personas') {
       const rows = R.revision.personas;
       b.innerHTML = '<p class="hint">El mismo vendedor viene escrito distinto en cada archivo y el sistema lo unificó. <b>Aceptar</b>: es la misma persona. <b>Rechazar</b>: es otra persona y sus altas se reportan con el nombre como viene.' + PEND_HINT + '</p>' +
-        (rows.length ? decBar('persona', rows, p => p.clave) + '<table class="data"><thead><tr><th>Como venía en altas</th><th>Se reporta como</th><th>Si rechazas</th><th>Decisión</th></tr></thead><tbody>' +
-          rows.map(p => '<tr class="' + (p.aceptado ? '' : 'rej') + '"><td>' + esc(p.original) + '</td><td>' + esc(p.asignado) + '</td><td class="ns hint">' + esc(p.siRechaza) + '</td><td class="ns">' + decCell('persona', p.clave, p.decision) + '</td></tr>').join('') + '</tbody></table>'
+        (rows.length ? decBar('persona', rows, p => p.clave) + decTables('persona', rows, '<th>Como venía en altas</th><th>Se reporta como</th><th>Si rechazas</th><th>Decisión</th>',
+          p => '<tr class="' + (p.aceptado ? '' : 'rej') + '"><td>' + esc(p.original) + '</td><td>' + esc(p.asignado) + '</td><td class="ns hint">' + esc(p.siRechaza) + '</td><td class="ns">' + decCell('persona', p.clave, p.decision) + '</td></tr>')
           : '<div class="empty">No hubo nombres que unificar.</div>');
     }
   }
@@ -593,6 +602,10 @@
         delete state.cfg.asignaciones[t.dataset.unassign]; pushDec('asignaciones', { [t.dataset.unassign]: null }); saveCfg(); scheduleCalc(0);
       }
     });
+    $('#tabBody').addEventListener('toggle', e => {   // recuerda si «Ya revisados» está abierto al redibujar
+      const k = e.target.dataset && e.target.dataset.done;
+      if (k) (state.verRevisados = state.verRevisados || {})[k] = e.target.open;
+    }, true);
     $('#tabBody').addEventListener('input', e => {
       if (e.target.id === 'filtroSin') {
         state.filtroSin = e.target.value;
@@ -697,6 +710,29 @@
     if (!state.cloud) return;
     Cloud.saveDecisiones({ [DEC_GRUPO[store]]: cambios }).catch(err => toast('No se guardó la decisión en la nube: ' + err.message, true));
   }
+  // Las decisiones hechas antes de la v15 dependían de la fila del Excel. En cuanto se calcula con el
+  // archivo en que se tomaron, se vuelven a guardar con su clave nueva, que sirve para cualquier archivo.
+  function migrarDec(R) {
+    if (!R || (state.cloud && !state.decInit)) return;
+    const pasar = (store, rows, clave) => {
+      const cambios = {}, vistos = {};
+      for (const r of rows) {
+        if (!r.legado) continue;
+        const k = clave(r), m = state.cfg[store], v = m[r.legado];
+        if (!v) continue;
+        // Si dos filas iguales tenían respuestas distintas, se deja pendiente para que alguien decida.
+        cambios[k] = k in vistos && vistos[k] !== v ? null : v;
+        vistos[k] = v; cambios[r.legado] = null;
+      }
+      if (!Object.keys(cambios).length) return;
+      for (const r of rows) r.legado = '';
+      const m = state.cfg[store];
+      for (const [k, v] of Object.entries(cambios)) if (v) m[k] = v; else delete m[k];
+      saveCfg(); pushDec(store, cambios);
+    };
+    pasar('decisiones', R.revision.aproximados, a => a.clave);
+    pasar('decisionesFecha', R.revision.fechas, x => x.id);
+  }
   function onGeneral(g) {
     if (!g) {
       // Primera vez: el administrador sube lo que tiene en este navegador.
@@ -726,7 +762,7 @@
         return;
       }
     }
-    if (JSON.stringify(remoto) === JSON.stringify(local)) return;
+    if (JSON.stringify(remoto) === JSON.stringify(local)) { migrarDec(state.view ? state.live : state.result); return; }
     Object.assign(state.cfg, remoto);
     saveCfg();
     if (state.result && !state.view) scheduleCalc(300);
