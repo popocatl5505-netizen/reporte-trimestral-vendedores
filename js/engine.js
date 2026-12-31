@@ -756,6 +756,8 @@
       g.ops++; g.utilidad += o.utilidad;
       if (inQ(o)) { g.opsQ++; g.utilidadQ += o.utilidad; }
     }
+    // Los que ya viajaban al empezar el reporte parecen de antes, pero el reporte no lo puede asegurar.
+    for (const g of asigMap.values()) g.talVez = g.medido && !g.cuenta && !g.porConfirmar && !cfg.asignaciones[g.clave].confirmada;
     const asignados = [...asigMap.values()].sort((a, b) => b.utilidad - a.utilidad);
 
     // Clientes sin alta (todo el año)
@@ -839,7 +841,8 @@
       bonos: sum(vendedores, v => v.bonoTotal)
     };
     const dudosos = asignados.filter(a => a.porConfirmar).length;
-    if (dudosos) avisos.push(dudosos + ' cliente(s) asignados a mano no cuentan para el bono por su fecha de alta, pero empezaron a viajar hace poco. Confirma su fecha en Revisión → Clientes sin alta.');
+    const avisoFechas = dudosos ? dudosos + ' cliente(s) asignados a mano no cuentan para el bono por su fecha de alta, pero empezaron a viajar hace poco. Confirma su fecha en Revisión → Fechas de alta.' : '';
+    if (avisoFechas) avisos.push(avisoFechas);   // va al Excel; en pantalla ya lo dice el botón de Revisión
     if (!opsQ.length) avisos.push('No hay operaciones en ' + period.label + '. Revisa que el reporte mensual cubra ese periodo.');
     const minF = ops.reduce((m, o) => (o.fecha && (!m || o.fecha < m) ? o.fecha : m), null);
     const maxF = ops.reduce((m, o) => (o.fecha && (!m || o.fecha > m) ? o.fecha : m), null);
@@ -849,7 +852,7 @@
     for (const e of otrasEntries) { const k = e.moneda || 'SIN MONEDA'; otrasTotales[k] = (otrasTotales[k] || 0) + e.facturado; }
 
     return {
-      config: cfg, period, kpis, avisos,
+      config: cfg, period, kpis, avisos, avisoFechas,
       rangoDatos: { desde: minF, hasta: maxF, operaciones: ops.length },
       porEjecutivo, vendedores, clientesPorEjecutivo, altasPeriodo, sinAlta, asignados, utilidadMensual,
       otras: otrasEntries, otrasTotales, otrasInfo,

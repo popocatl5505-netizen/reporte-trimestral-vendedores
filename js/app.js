@@ -311,7 +311,8 @@
     $('#saveHist').hidden = !(state.cloud && !state.view);
     $('#resTitle').textContent = 'Resultados ' + P.label + ' · ' + P.mesesLabel;
     $('#resSub').textContent = 'Reporte mensual: ' + int(R.rangoDatos.operaciones) + ' operaciones del ' + E.fmtDate(R.rangoDatos.desde) + ' al ' + E.fmtDate(R.rangoDatos.hasta) + '.';
-    $('#avisos').innerHTML = R.avisos.length ? '<ul class="avisos-list">' + R.avisos.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul>' : '';
+    const av = R.avisos.filter(a => a !== R.avisoFechas);
+    $('#avisos').innerHTML = av.length ? '<ul class="avisos-list">' + av.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul>' : '';
     const kp = [
       ['Altas del trimestre', int(K.altas), int(K.iniciaron) + ' iniciaron · ' + pct(K.conversion)],
       ['Operaciones', int(K.ops), 'por fecha de factura'],
@@ -366,11 +367,12 @@
 
   // Clientes asignados a mano cuya fecha de alta los deja sin bono y conviene confirmar.
   const porConfirmar = R => (R.asignados || []).filter(a => a.porConfirmar);
-  const PENDIENTES = { sin: R => porConfirmar(R).length };   // en «sin alta» solo lo que puede cambiar un bono
+  const PENDIENTES = { sin: () => 0 };   // «sin alta» es informativo: no enciende el botón rojo
   const pendDe = (t, R) => (!t.warn ? 0 : (PENDIENTES[t.id] || t.count)(R));
   const TABS = [
     { id: 'aprox', label: 'Empates por confirmar', count: R => R.revision.aproximados.filter(a => !a.decision).length, warn: true },
-    { id: 'sin', label: 'Clientes sin alta', count: R => R.sinAlta.filter(s => s.opsQ > 0).length + porConfirmar(R).length, warn: true },
+    { id: 'altas', label: 'Fechas de alta', count: R => porConfirmar(R).length, warn: true },
+    { id: 'sin', label: 'Clientes sin alta', count: R => R.sinAlta.filter(s => s.opsQ > 0).length, warn: true },
     { id: 'fechas', label: 'Fechas corregidas', count: R => R.revision.fechas.filter(f => f.tipo !== 'texto' && !f.decision).length, warn: true },
     { id: 'ejec', label: 'Todos los ejecutivos', count: R => R.porEjecutivo.length },
     { id: 'personas', label: 'Nombres unificados', count: R => R.revision.personas.filter(p => !p.decision).length, warn: true }
@@ -421,6 +423,7 @@
   }
 
   const fmtIso = t => { const d = /^\d{4}-\d{2}-\d{2}$/.test(t) ? new Date(t + 'T00:00:00Z') : null; return d && !isNaN(d) ? E.fmtDate(d) : t; };
+  const abierto = k => (state.verRevisados && state.verRevisados[k] ? ' open' : '');
   function renderTabBody() {
     const R = state.result, b = $('#tabBody');
     if (state.tab === 'aprox') {
@@ -430,6 +433,14 @@
           a => '<tr class="' + (a.aceptado ? '' : 'rej') + '"><td>' + esc(a.cliente) + '</td><td>' + esc(a.alta) + '</td><td>' + esc(a.vendedor) + '</td><td><span class="pill">' + esc(a.motivo) + '</span></td><td class="num-r">' + int(a.ops) + '</td>' +
             '<td class="ns">' + decCell('aprox', a.clave, a.decision) + '</td></tr>')
           : '<div class="empty">No hay empates aproximados.</div>');
+    } else if (state.tab === 'altas') {
+      const duda = porConfirmar(R), talVez = (R.asignados || []).filter(a => a.talVez);
+      const tabla = l => '<table class="data altas"><thead><tr><th>Cliente</th><th class="num-r">Utilidad ' + R.period.label + '</th><th>¿Cuándo se dio de alta?</th></tr></thead><tbody>' +
+        l.map(a => '<tr><td>' + esc(a.cliente) + '<div class="hint">' + esc(a.vendedor) + ' · 1er viaje ' + esc(E.fmtDate(a.primerViaje)) + '</div></td><td class="num-r">' + money(a.utilidadQ) + '</td>' +
+          '<td><div class="assign" data-clave="' + esc(a.clave) + '"><input type="date" title="Fecha de alta real"><button class="ghost mini" data-asigfecha>Guardar</button><button class="ghost mini" data-asigviejo title="Es cliente de antes: no cuenta para bono">Es anterior</button></div></td></tr>').join('') + '</tbody></table>';
+      b.innerHTML = '<p class="hint">Clientes que hoy <b>no cuentan para el bono</b> por su fecha de alta, pero parecen nuevos. Pon la fecha real, o marca «Es anterior» si es cliente de antes.</p>' +
+        (duda.length ? tabla(duda) : '<div class="empty">Nada que confirmar.</div>') +
+        (talVez.length ? '<details class="dec-done" data-done="talvez"' + abierto('talvez') + '><summary>Ya viajaban al empezar ' + R.period.year + ' (' + talVez.length + ')</summary><p class="hint">Parecen clientes de antes. Si alguno se dio de alta hace menos de dos años, pon su fecha para que cuente.</p>' + tabla(talVez) + '</details>' : '');
     } else if (state.tab === 'sin') {
       const f = E.clean(state.filtroSin);
       let rows = R.sinAlta.filter(s => !f || E.clean(s.cliente).includes(f));
@@ -437,17 +448,12 @@
       const total = rows.length;
       rows = rows.slice(0, 80);
       const opts = ['<option value="">— Asignar a… —</option>'].concat(R.personas.map(p => '<option>' + esc(p) + '</option>')).join('');
-      const LA = R.asignados || [], duda = porConfirmar(R), resto = LA.filter(a => !a.porConfirmar);
-      const fechaBox = (a, conf) => '<div class="assign" data-clave="' + esc(a.clave) + '"><input type="date" value="' + (conf ? '' : esc(a.fecha)) + '" title="Fecha de alta real"><button class="ghost mini" data-asigfecha>Guardar fecha</button>' +
-        (conf ? '<button class="ghost mini" data-asigviejo title="La fecha está bien: es cliente de antes y no cuenta para bono">Es cliente anterior</button>' : '<button class="ghost mini" data-unassign="' + esc(a.clave) + '">Quitar</button>') + '</div>';
-      const filaAsig = conf => a => '<tr><td>' + esc(a.cliente) + '</td><td>' + esc(a.vendedor) + '</td><td class="fd">' + esc(a.fecha ? fmtIso(a.fecha) : 'sin fecha') + '</td><td class="fd">' + esc(E.fmtDate(a.primerViaje)) + '</td>' +
-        '<td class="num-r">' + money(a.utilidadQ) + '</td><td class="num-r">' + money(a.utilidad) + '</td>' + (conf ? '' : '<td class="ns">' + (a.cuenta ? 'Sí, ' + esc(a.cohorte) : 'No') + '</td>') + '<td>' + fechaBox(a, conf) + '</td></tr>';
-      const headAsig = conf => '<table class="data"><thead><tr><th>Cliente</th><th>Vendedor</th><th>Fecha de alta</th><th>1er viaje en el reporte</th><th class="num-r">Utilidad ' + R.period.label + '</th><th class="num-r">Utilidad ' + R.period.year + '</th>' + (conf ? '' : '<th>¿Cuenta para bono?</th>') + '<th>' + (conf ? 'Fecha de alta real' : 'Cambiar') + '</th></tr></thead><tbody>';
+      const LA = R.asignados || [];
       b.innerHTML = '<p class="hint">Clientes con operaciones en ' + R.period.year + ' que no aparecen en el reporte de altas. Por ahora cuentan para el ejecutivo de cada operación. Si sabes de quién es, asígnalo aquí; pon también su <b>fecha de alta real</b>: sin ella, o con una de hace más de dos años, el cliente no cuenta para el bono.</p>' +
-        (duda.length ? '<div class="duda"><div class="sub-h">Confirma la fecha de alta (' + duda.length + ')</div><p class="hint">Se asignaron con una fecha que los deja <b>sin contar para el bono</b>, pero empezaron a viajar hace poco. Pregunta cuándo se dieron de alta y captura la fecha, o indica que son clientes anteriores.</p>' +
-          headAsig(true) + duda.map(filaAsig(true)).join('') + '</tbody></table></div>' : '') +
-        (resto.length ? '<details class="dec-done" data-done="asig"' + (state.verRevisados && state.verRevisados.asig ? ' open' : '') + '><summary>Asignaciones guardadas (' + resto.length + ') · ' + resto.filter(x => x.cuenta).length + ' cuentan para bono</summary>' +
-          headAsig(false) + resto.map(filaAsig(false)).join('') + '</tbody></table></details><br>' : '') +
+        (LA.length ? '<details class="dec-done" data-done="asig"' + abierto('asig') + '><summary>Asignaciones guardadas (' + LA.length + ') · ' + LA.filter(x => x.cuenta).length + ' cuentan para bono</summary>' +
+          '<table class="data"><thead><tr><th>Cliente</th><th>Vendedor</th><th>¿Cuenta para bono?</th><th>Fecha de alta</th></tr></thead><tbody>' +
+          LA.map(a => '<tr><td>' + esc(a.cliente) + '</td><td>' + esc(a.vendedor) + '</td><td class="fd">' + (a.cuenta ? 'Sí, ' + esc(a.cohorte) : 'No') + '</td>' +
+            '<td><div class="assign" data-clave="' + esc(a.clave) + '"><input type="date" value="' + esc(a.fecha) + '" title="Fecha de alta real"><button class="ghost mini" data-asigfecha>Guardar fecha</button><button class="ghost mini" data-unassign="' + esc(a.clave) + '">Quitar</button></div></td></tr>').join('') + '</tbody></table></details><br>' : '') +
         '<div class="toolbar"><input type="text" id="filtroSin" placeholder="Buscar cliente…" value="' + esc(state.filtroSin) + '"><span class="hint">' + total + ' cliente(s)' + (total > 80 ? ' · se muestran los 80 con más utilidad en el trimestre' : '') + '</span></div>' +
         '<table class="data"><thead><tr><th>Cliente</th><th class="num-r">Ops ' + R.period.label + '</th><th class="num-r">Utilidad ' + R.period.label + '</th><th class="num-r">Utilidad ' + R.period.year + '</th><th>1er viaje</th><th>Ejecutivo más frecuente</th><th>Asignar</th></tr></thead><tbody>' +
         rows.map(s => '<tr><td>' + esc(s.cliente) + '</td><td class="num-r">' + int(s.opsQ) + '</td><td class="num-r">' + money(s.utilidadQ) + '</td><td class="num-r">' + money(s.utilidad) + '</td><td class="fd">' + esc(s.primerViaje ? E.fmtDate(s.primerViaje) : '—') + '</td><td>' + esc(s.ejecutivoFrecuente) + (s.opsSinEjecutivo ? ' <span class="pill">' + s.opsSinEjecutivo + ' sin ejecutivo</span>' : '') + '</td>' +

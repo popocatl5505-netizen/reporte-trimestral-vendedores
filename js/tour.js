@@ -73,7 +73,7 @@
     {
       sec: 'revision', el: '#tabs', need: hasResult,
       title: 'Qué hay que confirmar',
-      text: '<b>Empates por confirmar</b>: nombres de cliente parecidos. <b>Clientes sin alta</b>: aquí puedes asignarles vendedor. ' +
+      text: '<b>Empates por confirmar</b>: nombres de cliente parecidos. <b>Fechas de alta</b>: clientes que parecen nuevos y no están contando para el bono. <b>Clientes sin alta</b>: aquí puedes asignarles vendedor. ' +
         '<b>Fechas corregidas</b> y <b>Nombres unificados</b>: arreglos que hizo el sistema. <b>Todos los ejecutivos</b> es solo consulta.'
     },
     {
