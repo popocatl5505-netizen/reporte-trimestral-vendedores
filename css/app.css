@@ -369,3 +369,27 @@ button.ok-done { color: var(--green); border-color: #bcd3c3; background: var(--g
 .trim { display: block; margin: 8px 0; font-size: 12px; font-weight: 600; }
 .trim select { display: block; width: 100%; margin-top: 4px; }
 .trim.falta select { border-color: #B42318; }
+
+/* Asignaciones por confirmar */
+.duda { border: 1px solid var(--gold); background: var(--gold-soft); border-radius: 10px; padding: 4px 14px 12px; margin: 12px 0 18px; }
+.duda table.data { background: #fff; }
+table.data td.fd { white-space: nowrap; }
+
+/* ── Celular y pantallas angostas ── */
+@media (max-width: 760px) {
+  main { padding: 16px 12px; }
+  .card { min-width: 0; }
+  /* las tablas anchas se recorren de lado dentro de su tarjeta; la página no se mueve */
+  table.grid, table.data { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table.data th { position: static; }
+  table.data td, table.data th { min-width: 84px; }
+  table.grid td input[type=text], input.tname { min-width: 170px; }
+  #teamAddRow input, #teamAddRow button { width: 100%; min-width: 0; }
+  .hist-actions { justify-content: flex-start; }
+  .dlbar { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 14px; }
+  .dlbar .hint { display: none; }
+  .dlbar strong { font-size: 12.5px; word-break: break-all; }
+  .dlbar .row { display: flex; }
+  .dlbar button { flex: 1; padding-left: 8px; padding-right: 8px; }
+  .toast { bottom: 118px; width: max-content; }
+}

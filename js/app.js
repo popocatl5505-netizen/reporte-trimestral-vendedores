@@ -364,9 +364,13 @@
 
   function fileName() { const P = state.result.period; return 'REPORTE_TRIMESTRAL_VENTAS_Q' + P.quarter + '_' + P.year + '.xlsx'; }
 
+  // Clientes asignados a mano cuya fecha de alta los deja sin bono y conviene confirmar.
+  const porConfirmar = R => (R.asignados || []).filter(a => a.porConfirmar);
+  const PENDIENTES = { sin: R => porConfirmar(R).length };   // en «sin alta» solo lo que puede cambiar un bono
+  const pendDe = (t, R) => (!t.warn ? 0 : (PENDIENTES[t.id] || t.count)(R));
   const TABS = [
     { id: 'aprox', label: 'Empates por confirmar', count: R => R.revision.aproximados.filter(a => !a.decision).length, warn: true },
-    { id: 'sin', label: 'Clientes sin alta', count: R => R.sinAlta.filter(s => s.opsQ > 0).length, warn: true },
+    { id: 'sin', label: 'Clientes sin alta', count: R => R.sinAlta.filter(s => s.opsQ > 0).length + porConfirmar(R).length, warn: true },
     { id: 'fechas', label: 'Fechas corregidas', count: R => R.revision.fechas.filter(f => f.tipo !== 'texto' && !f.decision).length, warn: true },
     { id: 'ejec', label: 'Todos los ejecutivos', count: R => R.porEjecutivo.length },
     { id: 'personas', label: 'Nombres unificados', count: R => R.revision.personas.filter(p => !p.decision).length, warn: true }
@@ -402,7 +406,7 @@
 
   function renderTabs() {
     const R = state.result;
-    const pend = TABS.filter(t => t.warn && t.id !== 'sin').reduce((n, t) => n + t.count(R), 0);
+    const pend = TABS.reduce((n, t) => n + pendDe(t, R), 0);
     $('#navPend').hidden = !pend; $('#navPend').textContent = pend;
     // Botón de Resultados: rojo mientras haya detalles por revisar; verde cuando ya no.
     const gr = $('#goRev');
@@ -416,6 +420,7 @@
     renderTabBody();
   }
 
+  const fmtIso = t => { const d = /^\d{4}-\d{2}-\d{2}$/.test(t) ? new Date(t + 'T00:00:00Z') : null; return d && !isNaN(d) ? E.fmtDate(d) : t; };
   function renderTabBody() {
     const R = state.result, b = $('#tabBody');
     if (state.tab === 'aprox') {
@@ -432,15 +437,21 @@
       const total = rows.length;
       rows = rows.slice(0, 80);
       const opts = ['<option value="">— Asignar a… —</option>'].concat(R.personas.map(p => '<option>' + esc(p) + '</option>')).join('');
-      const asig = state.cfg.asignaciones || {};
-      const asignados = Object.entries(asig);
-      b.innerHTML = '<p class="hint">Clientes con operaciones en ' + R.period.year + ' que no aparecen en el reporte de altas. Por ahora cuentan para el ejecutivo de cada operación. Si sabes de quién es, asígnalo aquí; con fecha de alta también se calcula su cohorte (Año 1 / Año 2).</p>' +
-        (asignados.length ? '<div class="sub-h">Asignaciones manuales guardadas (' + asignados.length + ')</div><table class="data"><tbody>' +
-          asignados.map(([k, a]) => '<tr><td>' + esc(a.cliente || k) + '</td><td>' + esc(a.vendedor) + '</td><td>' + esc(a.fecha || 'sin fecha') + '</td><td><button class="ghost mini" data-unassign="' + esc(k) + '">Quitar</button></td></tr>').join('') + '</tbody></table><br>' : '') +
+      const LA = R.asignados || [], duda = porConfirmar(R), resto = LA.filter(a => !a.porConfirmar);
+      const fechaBox = (a, conf) => '<div class="assign" data-clave="' + esc(a.clave) + '"><input type="date" value="' + (conf ? '' : esc(a.fecha)) + '" title="Fecha de alta real"><button class="ghost mini" data-asigfecha>Guardar fecha</button>' +
+        (conf ? '<button class="ghost mini" data-asigviejo title="La fecha está bien: es cliente de antes y no cuenta para bono">Es cliente anterior</button>' : '<button class="ghost mini" data-unassign="' + esc(a.clave) + '">Quitar</button>') + '</div>';
+      const filaAsig = conf => a => '<tr><td>' + esc(a.cliente) + '</td><td>' + esc(a.vendedor) + '</td><td class="fd">' + esc(a.fecha ? fmtIso(a.fecha) : 'sin fecha') + '</td><td class="fd">' + esc(E.fmtDate(a.primerViaje)) + '</td>' +
+        '<td class="num-r">' + money(a.utilidadQ) + '</td><td class="num-r">' + money(a.utilidad) + '</td>' + (conf ? '' : '<td class="ns">' + (a.cuenta ? 'Sí, ' + esc(a.cohorte) : 'No') + '</td>') + '<td>' + fechaBox(a, conf) + '</td></tr>';
+      const headAsig = conf => '<table class="data"><thead><tr><th>Cliente</th><th>Vendedor</th><th>Fecha de alta</th><th>1er viaje en el reporte</th><th class="num-r">Utilidad ' + R.period.label + '</th><th class="num-r">Utilidad ' + R.period.year + '</th>' + (conf ? '' : '<th>¿Cuenta para bono?</th>') + '<th>' + (conf ? 'Fecha de alta real' : 'Cambiar') + '</th></tr></thead><tbody>';
+      b.innerHTML = '<p class="hint">Clientes con operaciones en ' + R.period.year + ' que no aparecen en el reporte de altas. Por ahora cuentan para el ejecutivo de cada operación. Si sabes de quién es, asígnalo aquí; pon también su <b>fecha de alta real</b>: sin ella, o con una de hace más de dos años, el cliente no cuenta para el bono.</p>' +
+        (duda.length ? '<div class="duda"><div class="sub-h">Confirma la fecha de alta (' + duda.length + ')</div><p class="hint">Se asignaron con una fecha que los deja <b>sin contar para el bono</b>, pero empezaron a viajar hace poco. Pregunta cuándo se dieron de alta y captura la fecha, o indica que son clientes anteriores.</p>' +
+          headAsig(true) + duda.map(filaAsig(true)).join('') + '</tbody></table></div>' : '') +
+        (resto.length ? '<details class="dec-done" data-done="asig"' + (state.verRevisados && state.verRevisados.asig ? ' open' : '') + '><summary>Asignaciones guardadas (' + resto.length + ') · ' + resto.filter(x => x.cuenta).length + ' cuentan para bono</summary>' +
+          headAsig(false) + resto.map(filaAsig(false)).join('') + '</tbody></table></details><br>' : '') +
         '<div class="toolbar"><input type="text" id="filtroSin" placeholder="Buscar cliente…" value="' + esc(state.filtroSin) + '"><span class="hint">' + total + ' cliente(s)' + (total > 80 ? ' · se muestran los 80 con más utilidad en el trimestre' : '') + '</span></div>' +
-        '<table class="data"><thead><tr><th>Cliente</th><th class="num-r">Ops ' + R.period.label + '</th><th class="num-r">Utilidad ' + R.period.label + '</th><th class="num-r">Utilidad ' + R.period.year + '</th><th>Ejecutivo más frecuente</th><th>Asignar</th></tr></thead><tbody>' +
-        rows.map(s => '<tr><td>' + esc(s.cliente) + '</td><td class="num-r">' + int(s.opsQ) + '</td><td class="num-r">' + money(s.utilidadQ) + '</td><td class="num-r">' + money(s.utilidad) + '</td><td>' + esc(s.ejecutivoFrecuente) + (s.opsSinEjecutivo ? ' <span class="pill">' + s.opsSinEjecutivo + ' sin ejecutivo</span>' : '') + '</td>' +
-          '<td><div class="assign" data-clave="' + esc(s.clave) + '" data-cliente="' + esc(s.cliente) + '"><select>' + opts + '</select><input type="date" title="Fecha de alta (opcional)"><button class="ghost mini" data-assign>Guardar</button></div></td></tr>').join('') +
+        '<table class="data"><thead><tr><th>Cliente</th><th class="num-r">Ops ' + R.period.label + '</th><th class="num-r">Utilidad ' + R.period.label + '</th><th class="num-r">Utilidad ' + R.period.year + '</th><th>1er viaje</th><th>Ejecutivo más frecuente</th><th>Asignar</th></tr></thead><tbody>' +
+        rows.map(s => '<tr><td>' + esc(s.cliente) + '</td><td class="num-r">' + int(s.opsQ) + '</td><td class="num-r">' + money(s.utilidadQ) + '</td><td class="num-r">' + money(s.utilidad) + '</td><td class="fd">' + esc(s.primerViaje ? E.fmtDate(s.primerViaje) : '—') + '</td><td>' + esc(s.ejecutivoFrecuente) + (s.opsSinEjecutivo ? ' <span class="pill">' + s.opsSinEjecutivo + ' sin ejecutivo</span>' : '') + '</td>' +
+          '<td><div class="assign" data-clave="' + esc(s.clave) + '" data-cliente="' + esc(s.cliente) + '"><select>' + opts + '</select><input type="date" title="Fecha de alta real; sin ella no cuenta para bono"><button class="ghost mini" data-assign>Guardar</button></div></td></tr>').join('') +
         '</tbody></table>';
     } else if (state.tab === 'fechas') {
       const all = R.revision.fechas;
@@ -607,7 +618,7 @@
     $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.tab = b.dataset.tab; renderTabs(); });
     $('#tabBody').addEventListener('click', e => {
       const t = e.target;
-      if (state.view && (t.dataset.decide || t.dataset.bulk || t.dataset.assign !== undefined || t.dataset.unassign !== undefined)) return;
+      if (state.view && (t.dataset.decide || t.dataset.bulk || t.dataset.assign !== undefined || t.dataset.unassign !== undefined || t.dataset.asigfecha !== undefined || t.dataset.asigviejo !== undefined)) return;
       if (t.dataset.decide) {
         const store = DEC_STORE[t.dataset.decide];
         const m = state.cfg[store] = state.cfg[store] || {};
@@ -631,7 +642,16 @@
         const asig = { vendedor: vend, fecha: box.querySelector('input').value || '', cliente: box.dataset.cliente };
         state.cfg.asignaciones[box.dataset.clave] = asig;
         pushDec('asignaciones', { [box.dataset.clave]: asig });
-        saveCfg(); toast('Asignado a ' + vend); scheduleCalc(0);
+        saveCfg(); toast('Asignado a ' + vend + (asig.fecha ? '.' : '. Sin fecha de alta no cuenta para el bono.')); scheduleCalc(0);
+      } else if (t.dataset.asigfecha !== undefined || t.dataset.asigviejo !== undefined) {
+        const box = t.closest('.assign'), k = box.dataset.clave, viejo = t.dataset.asigviejo !== undefined, f = box.querySelector('input').value;
+        const act = (state.cfg.asignaciones || {})[k];
+        if (!act) { toast('Esa asignación ya no existe; alguien la quitó.', true); return; }
+        if (!viejo && !f) { toast('Captura la fecha de alta.', true); return; }
+        const asig = Object.assign({}, act, { confirmada: true }, viejo ? {} : { fecha: f });
+        state.cfg.asignaciones[k] = asig;
+        pushDec('asignaciones', { [k]: asig });
+        saveCfg(); toast(viejo ? 'Confirmado como cliente anterior.' : 'Fecha guardada: ' + fmtIso(f) + '.'); scheduleCalc(0);
       } else if (t.dataset.unassign !== undefined) {
         delete state.cfg.asignaciones[t.dataset.unassign]; pushDec('asignaciones', { [t.dataset.unassign]: null }); saveCfg(); scheduleCalc(0);
       }
@@ -707,7 +727,14 @@
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-go]');
-    if (b && !b.disabled) { e.preventDefault(); go(b.dataset.go); }
+    if (b && !b.disabled) {
+      e.preventDefault();
+      if (b.id === 'goRev' && state.result) {   // abre directo la pestaña que tiene algo pendiente
+        const t = TABS.find(x => pendDe(x, state.result));
+        if (t) { state.tab = t.id; renderTabs(); }
+      }
+      go(b.dataset.go);
+    }
   });
   window.addEventListener('hashchange', () => go(location.hash.slice(1), true));
   $('#cfgTabs').addEventListener('click', e => {

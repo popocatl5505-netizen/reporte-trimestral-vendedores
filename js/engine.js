@@ -541,7 +541,7 @@
     decisiones: {},         // «cliente→cliente en altas» → 'aceptar' | 'rechazar' para empates aproximados
     decisionesFecha: {},    // id de aviso de fecha → 'aceptar' | 'rechazar'
     decisionesPersona: {},  // nombre de vendedor (limpio) → 'aceptar' | 'rechazar' la unificación
-    asignaciones: {}  // clave cliente → { vendedor, fecha (yyyy-mm-dd) } para clientes sin alta
+    asignaciones: {}  // clave cliente → { vendedor, fecha (yyyy-mm-dd), confirmada? } para clientes sin alta
   };
 
   // ───────────────────────── otras empresas ─────────────────────────
@@ -729,6 +729,35 @@
       })
       .sort((a, b) => a.vendedor.localeCompare(b.vendedor) || a.fechaAlta - b.fechaAlta);
 
+    // Primer viaje de cada cliente en el reporte mensual: sirve para juzgar su fecha de alta.
+    const primerViaje = new Map();
+    for (const o of ops) {
+      if (!o.fecha) continue;
+      const k = clientKeys(o.clienteOp).key, d = primerViaje.get(k);
+      if (!d || o.fecha < d) primerViaje.set(k, o.fecha);
+    }
+    // Asignaciones manuales: si la fecha deja al cliente fuera de Año 1 y Año 2 no cuenta para bono.
+    // Cuando además su primer viaje es reciente, la fecha es dudosa y alguien debe confirmarla.
+    const inicioDatos = ops.reduce((m, o) => (o.fecha && (!m || o.fecha < m) ? o.fecha : m), null);
+    const medidos = new Set(cfg.vendedores.map(v => mapP(v.nombre)));
+    const asigMap = new Map();
+    for (const o of opsYear) {
+      if (!o.match || o.match.metodo !== 'manual') continue;
+      const k = clientKeys(o.clienteOp).key;
+      let g = asigMap.get(k);
+      if (!g) {
+        const a = cfg.asignaciones[k], f = o.match.alta.fechaRef, pv = primerViaje.get(k) || null;
+        const cohorte = cohortOf(f, period), cuenta = cohorte === 'Año 1' || cohorte === 'Año 2';
+        const vendedor = o.match.alta.vendedor;
+        g = { clave: k, cliente: a.cliente || o.clienteOp, vendedor, fecha: a.fecha || '', primerViaje: pv, cohorte, cuenta, medido: medidos.has(vendedor),
+          porConfirmar: medidos.has(vendedor) && !cuenta && !a.confirmada && !!pv && (pv - inicioDatos) / DAY >= 58, ops: 0, utilidad: 0, opsQ: 0, utilidadQ: 0 };
+        asigMap.set(k, g);
+      }
+      g.ops++; g.utilidad += o.utilidad;
+      if (inQ(o)) { g.opsQ++; g.utilidadQ += o.utilidad; }
+    }
+    const asignados = [...asigMap.values()].sort((a, b) => b.utilidad - a.utilidad);
+
     // Clientes sin alta (todo el año)
     const sinMap = new Map();
     for (const o of opsYear) {
@@ -742,7 +771,7 @@
     const sinAlta = [...sinMap.values()].map(g => {
       let top = 'SIN ASIGNAR', n = -1;
       for (const [k, v] of g.ejCount) if (v > n) { top = k; n = v; }
-      return { cliente: g.cliente, clave: g.clave, ops: g.ops, facturacion: g.facturacion, utilidad: g.utilidad, ejecutivoFrecuente: top, opsSinEjecutivo: g.sinEj, opsQ: g.opsQ, utilidadQ: g.utilidadQ };
+      return { cliente: g.cliente, clave: g.clave, ops: g.ops, facturacion: g.facturacion, utilidad: g.utilidad, ejecutivoFrecuente: top, opsSinEjecutivo: g.sinEj, primerViaje: primerViaje.get(g.clave) || null, opsQ: g.opsQ, utilidadQ: g.utilidadQ };
     }).sort((a, b) => b.utilidad - a.utilidad);
 
     // Utilidad mensual por ejecutivo (año del trimestre)
@@ -809,6 +838,8 @@
       ops: opsQ.length, facturacion: sum(opsQ, o => o.ingreso), utilidad: sum(opsQ, o => o.utilidad),
       bonos: sum(vendedores, v => v.bonoTotal)
     };
+    const dudosos = asignados.filter(a => a.porConfirmar).length;
+    if (dudosos) avisos.push(dudosos + ' cliente(s) asignados a mano no cuentan para el bono por su fecha de alta, pero empezaron a viajar hace poco. Confirma su fecha en Revisión → Clientes sin alta.');
     if (!opsQ.length) avisos.push('No hay operaciones en ' + period.label + '. Revisa que el reporte mensual cubra ese periodo.');
     const minF = ops.reduce((m, o) => (o.fecha && (!m || o.fecha < m) ? o.fecha : m), null);
     const maxF = ops.reduce((m, o) => (o.fecha && (!m || o.fecha > m) ? o.fecha : m), null);
@@ -820,7 +851,7 @@
     return {
       config: cfg, period, kpis, avisos,
       rangoDatos: { desde: minF, hasta: maxF, operaciones: ops.length },
-      porEjecutivo, vendedores, clientesPorEjecutivo, altasPeriodo, sinAlta, utilidadMensual,
+      porEjecutivo, vendedores, clientesPorEjecutivo, altasPeriodo, sinAlta, asignados, utilidadMensual,
       otras: otrasEntries, otrasTotales, otrasInfo,
       ops, opsQ,
       revision: {
