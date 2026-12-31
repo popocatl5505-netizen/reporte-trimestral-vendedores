@@ -128,12 +128,15 @@
       await F.setDoc(F.doc(col, version + '-' + i), { i, n, datos: F.Bytes.fromUint8Array(bytes.subarray(i * PART, (i + 1) * PART)) });
     }
     const meta = { nombre: wbk.name, tamano: wbk.size || 0, version, partes: n, kb: Math.round(bytes.length / 1024), subidoPor: email(), subido: F.serverTimestamp() };
+    if (wbk.trimestre) meta.trimestre = wbk.trimestre;
     await F.setDoc(F.doc(db, 'compartido', slot), meta);
     // Borra las partes de versiones anteriores.
     const old = await F.getDocs(col);
     await Promise.all(old.docs.filter(d => !d.id.startsWith(version + '-')).map(d => F.deleteDoc(d.ref)));
     return meta;
   };
+  // De qué trimestre es el archivo de otras empresas ('AAAA-Qn', o '' si no es de un solo trimestre).
+  C.setFileQuarter = (slot, trimestre) => F.updateDoc(F.doc(db, 'compartido', slot), { trimestre });
   C.loadFile = async function (slot, meta) {
     const parts = [];
     for (let i = 0; i < meta.partes; i++) {

@@ -21,7 +21,7 @@
     { id: 'mensual', titulo: 'Reporte mensual IBL', desc: 'Viajes con ingreso, costo y utilidad (Indiana Brokers).', req: true },
     { id: 'altas', titulo: 'Altas de clientes Indiana Brokers', desc: 'Libro con hojas ALTAS 2022 … 2026. Define de quién es cada cliente.', req: true },
     { id: 'resumen', titulo: 'Resumen de altas de vendedores', desc: 'Opcional. Altas confirmadas por vendedor; gana en empates.', req: false },
-    { id: 'otras', titulo: 'Facturación otras empresas', desc: 'Opcional. Transport / Logis / Transfer (solo facturado).', req: false }
+    { id: 'otras', titulo: 'Facturación otras empresas', desc: 'Opcional. Transport / Logis / Transfer, solo del trimestre. Cuenta para el bono.', req: false }
   ];
 
   const deep = o => JSON.parse(JSON.stringify(o));
@@ -152,6 +152,7 @@
     let changed = false;
     for (const s of SLOTS) {
       const m = docs[s.id];
+      if (state.files[s.id] && state.files[s.id].compartiendo) continue;   // se está subiendo desde aquí: no lo pisa un aviso anterior
       if (m && m.version && m.version !== state.fileVer[s.id]) {
         busy('Cargando «' + m.nombre + '», que compartió ' + nameOf(m.subidoPor) + '…'); await tick();
         try {
@@ -163,6 +164,7 @@
         delete state.files[s.id]; delete state.fileVer[s.id]; changed = true;
       }
       if (m && state.files[s.id] && state.fileVer[s.id] === m.version) {
+        if ((state.files[s.id].trimestre || '') !== (m.trimestre || '')) { state.files[s.id].trimestre = m.trimestre || ''; changed = true; }
         state.files[s.id].compartido = { por: m.subidoPor, fecha: m.subido && m.subido.toDate ? m.subido.toDate() : new Date() };
       }
     }
@@ -202,6 +204,14 @@
     } catch (e) { /* ignorar */ }
   }
 
+  // El archivo de otras empresas no trae fechas por factura: hay que decir de qué trimestre es para que cuente.
+  function trimSelect(f) {
+    const y = +state.cfg.year, ops = [];
+    for (let q = 1; q <= 4; q++) ops.push(y + '-Q' + q);
+    if (f.trimestre && !ops.includes(f.trimestre)) ops.unshift(f.trimestre);
+    return '<label class="trim' + (f.trimestre ? '' : ' falta') + '">¿De qué trimestre es?<select id="otrasTrim"' + (f.compartiendo ? ' disabled' : '') + '><option value="">Sin indicar o varios trimestres (no cuenta)</option>' +
+      ops.map(o => '<option value="' + o + '"' + (o === f.trimestre ? ' selected' : '') + '>Solo ' + o.slice(5) + ' ' + o.slice(0, 4) + '</option>').join('') + '</select></label>';
+  }
   function renderSlots() {
     $('#slots').innerHTML = SLOTS.map(s => {
       const f = state.files[s.id];
@@ -214,6 +224,7 @@
         '<span class="tag ' + (f ? 'ok' : s.req ? 'req' : '') + '">' + (f ? 'Listo' : s.req ? 'Requerido' : 'Opcional') + '</span></div>' +
         '<div class="hint">' + esc(s.desc) + '</div>' +
         '<div class="slot-file' + (f ? '' : ' none') + '">' + info + '</div>' +
+        (f && s.id === 'otras' ? trimSelect(f) : '') +
         '<label class="pick">' + (f ? 'Cambiar archivo' : 'Elegir archivo') + '<input type="file" data-slot="' + s.id + '" accept=".xlsx,.xlsm,.xls,.csv"></label>' +
         (f && !s.req ? ' <button class="ghost mini" data-quitar="' + s.id + '">Quitar</button>' : '') +
         '</div>';
@@ -234,6 +245,9 @@
     $('#tasa1').value = +(cfg.tasaAnio1 * 100).toFixed(4);
     $('#tasa2').value = +(cfg.tasaAnio2 * 100).toFixed(4);
     $('#excluirCanc').checked = !!cfg.excluirCancelados;
+    for (const [id, k] of OTRAS_TASAS) $(id).value = +(cfg[k] * 100).toFixed(4);
+    $('#tcLabel').textContent = 'Tipo de cambio de ' + E.MES_LARGO[(cfg.quarter - 1) * 3].toLowerCase() + ' ' + cfg.year;
+    $('#tipoCambio').value = (cfg.tiposCambio || {})[trimKey()] || '';
     const ro = !canEditGeneral(), dis = ro ? ' disabled' : '';
     $('#vendTable tbody').innerHTML = cfg.vendedores.map((v, i) =>
       '<tr data-i="' + i + '">' +
@@ -244,7 +258,7 @@
       '<td>' + (ro ? '' : '<button class="x" title="Quitar" data-del="' + i + '">×</button>') + '</td></tr>').join('');
     $('#vendEmpty').hidden = cfg.vendedores.length > 0;
     $('#vendEmpty').textContent = ro ? 'Todavía no hay vendedores: un administrador debe capturarlos.' : 'Todavía no hay vendedores. Agrégalos o importa el archivo de configuración que te compartieron.';
-    ['#tasa1', '#tasa2', '#excluirCanc', '#addVend', '#resetCfg', '#importCfg'].forEach(sel => { $(sel).disabled = ro; });
+    ['#tasa1', '#tasa2', '#tasaTransport', '#tasaLogis', '#tasaTransfer', '#tipoCambio', '#excluirCanc', '#addVend', '#resetCfg', '#importCfg'].forEach(sel => { $(sel).disabled = ro; });
     $('#addVend').hidden = ro; $('#resetCfg').hidden = ro; $('#importCfg').parentElement.hidden = ro;
     $('#soloAdmin').hidden = !(state.cloud && ro);
     const nv = cfg.vendedores.filter(v => v.nombre && v.nombre.trim()).length;
@@ -253,6 +267,8 @@
       '<button class="link" data-go="config">' + (ro ? 'Ver' : 'Cambiar') + ' en Configuración</button>';
   }
 
+  const OTRAS_TASAS = [['#tasaTransport', 'tasaTransport'], ['#tasaLogis', 'tasaLogis'], ['#tasaTransfer', 'tasaTransfer']];
+  const trimKey = () => state.cfg.year + '-Q' + state.cfg.quarter;
   function onConfigChange() { saveCfg(); pushGeneral(); if (state.result) scheduleCalc(350); }
 
   // ───────── cálculo ─────────
@@ -268,7 +284,8 @@
         mensual: state.files.mensual.sheets,
         altas: state.files.altas.sheets,
         resumen: state.files.resumen ? state.files.resumen.sheets : [],
-        otras: state.files.otras ? state.files.otras.sheets : []
+        otras: state.files.otras ? state.files.otras.sheets : [],
+        otrasTrimestre: state.files.otras ? state.files.otras.trimestre || '' : ''
       };
       const R = E.build(input, state.cfg);
       if (state.view) state.live = R; else { state.result = R; renderResults(); }
@@ -324,14 +341,15 @@
         '<div class="vcard-head"><div><div class="vname">' + esc(v.nombre) + '</div><div class="vcanon">' + esc(v.canon) + '</div></div>' +
         '<div class="row gap" style="gap:6px"><span class="badge lvl">' + esc(v.nivel || '—') + '</span><span class="badge ' + (v.cumple === 'SI' ? 'si">Cumple' : 'no">No cumple') + '</span></div></div>' +
         '<div><div class="meta-line"><span class="big">' + money(v.utilidadAnio1) + '</span><span class="hint">meta ' + money0(v.meta) + ' · ' + pct(v.meta ? v.utilidadAnio1 / v.meta : 0) + '</span></div>' +
-        '<div class="bar' + (p >= 1 ? ' full' : '') + '"><div style="width:' + (p * 100).toFixed(1) + '%"></div></div><div class="hint">Utilidad de clientes Año 1</div></div>' +
+        '<div class="bar' + (p >= 1 ? ' full' : '') + '"><div style="width:' + (p * 100).toFixed(1) + '%"></div></div><div class="hint">Utilidad de clientes Año 1' + (v.utilidadOtras1 ? ': Brokers ' + money(v.utilidadBrokers1) + ' + otras empresas ' + money(v.utilidadOtras1) : '') + '</div></div>' +
         '<div class="vstats">' +
         '<span>Utilidad Año 2</span><span>' + money(v.utilidadAnio2) + '</span>' +
+        (v.utilidadOtras2 ? '<span>· de otras empresas</span><span>' + money(v.utilidadOtras2) + '</span>' : '') +
         '<span>Bono Año 1' + (v.modoAnio1 === 'flat' ? ' (flat)' : '') + '</span><span>' + money(v.bonoAnio1) + '</span>' +
         '<span>Bono Año 2</span><span>' + money(v.bonoAnio2) + '</span>' +
         '<span class="tot">Bono total</span><span class="tot">' + money(v.bonoTotal) + '</span>' +
         '<span>Altas del trimestre</span><span>' + v.altasQ.length + '</span>' +
-        '<span>Otras empresas (archivo)</span><span>' + otrasTxt + '</span>' +
+        '<span>Facturado otras empresas' + (R.otrasInfo && R.otrasInfo.delTrimestre ? '' : ' (no cuenta)') + '</span><span>' + otrasTxt + '</span>' +
         '</div>' +
         '<details class="vdet"><summary>Ver clientes (' + (v.anio1.length + v.anio2.length) + ' cuentan para bono · ' + v.cartera.length + ' otros)</summary>' +
         miniTable(v.anio1, 'Año 1') + miniTable(v.anio2, 'Año 2') + miniTable(v.cartera, 'Otros del trimestre (no cuentan)') + '</details>' +
@@ -487,15 +505,31 @@
       }
     });
 
-    $('#year').addEventListener('change', e => { state.cfg.year = +e.target.value; state.cfg.periodoElegido = true; onConfigChange(); });
+    $('#year').addEventListener('change', e => { state.cfg.year = +e.target.value; state.cfg.periodoElegido = true; renderConfig(); renderSlots(); onConfigChange(); });
     $('#quarter').addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       state.cfg.quarter = +b.dataset.q; state.cfg.periodoElegido = true;
       document.querySelectorAll('#quarter button').forEach(x => x.classList.toggle('on', x === b));
-      onConfigChange();
+      renderConfig(); onConfigChange();
     });
     $('#tasa1').addEventListener('change', e => { state.cfg.tasaAnio1 = (+e.target.value || 0) / 100; onConfigChange(); });
     $('#tasa2').addEventListener('change', e => { state.cfg.tasaAnio2 = (+e.target.value || 0) / 100; onConfigChange(); });
+    for (const [id, k] of OTRAS_TASAS) $(id).addEventListener('change', e => { state.cfg[k] = (+e.target.value || 0) / 100; onConfigChange(); });
+    $('#tipoCambio').addEventListener('change', e => {
+      const t = Object.assign({}, state.cfg.tiposCambio), v = +e.target.value;
+      if (v > 0) t[trimKey()] = v; else delete t[trimKey()];
+      state.cfg.tiposCambio = t; onConfigChange();
+    });
+    $('#slots').addEventListener('change', e => {
+      if (e.target.id !== 'otrasTrim' || !state.files.otras) return;
+      const f = state.files.otras, antes = f.trimestre || '';
+      f.trimestre = e.target.value; renderSlots();
+      if (state.result) scheduleCalc(0);
+      if (state.cloud) Cloud.setFileQuarter('otras', f.trimestre).catch(err => {
+        f.trimestre = antes; renderSlots(); if (state.result) scheduleCalc(0);
+        toast('No se guardó el trimestre del archivo: ' + err.message, true);
+      });
+    });
     $('#excluirCanc').addEventListener('change', e => { state.cfg.excluirCancelados = e.target.checked; onConfigChange(); });
 
     const vt = $('#vendTable tbody');
@@ -533,7 +567,7 @@
         const data = JSON.parse(await file.text());
         if (!data || !Array.isArray(data.vendedores)) throw new Error('no tiene la lista de vendedores');
         const pick = {};
-        for (const k of ['vendedores', 'tasaAnio1', 'tasaAnio2', 'excluirCancelados', 'decisiones', 'decisionesFecha', 'decisionesPersona', 'asignaciones']) if (k in data) pick[k] = data[k];
+        for (const k of ['vendedores', 'tasaAnio1', 'tasaAnio2', 'tasaTransport', 'tasaLogis', 'tasaTransfer', 'tiposCambio', 'excluirCancelados', 'decisiones', 'decisionesFecha', 'decisionesPersona', 'asignaciones']) if (k in data) pick[k] = data[k];
         for (const k of ['decisiones', 'decisionesFecha', 'decisionesPersona']) {
           if (!(k in pick)) continue;
           const src = pick[k] && typeof pick[k] === 'object' ? pick[k] : {}, out = {};
@@ -560,7 +594,7 @@
         return;
       }
       delete b.dataset.armed; b.textContent = 'Restablecer';
-      const keep = { decisiones: state.cfg.decisiones, decisionesFecha: state.cfg.decisionesFecha, decisionesPersona: state.cfg.decisionesPersona, asignaciones: state.cfg.asignaciones };
+      const keep = { tiposCambio: state.cfg.tiposCambio, decisiones: state.cfg.decisiones, decisionesFecha: state.cfg.decisionesFecha, decisionesPersona: state.cfg.decisionesPersona, asignaciones: state.cfg.asignaciones };
       state.cfg = Object.assign(deep(E.DEFAULT_CONFIG), keep);
       renderConfig(); onConfigChange();
     });
@@ -689,11 +723,15 @@
     return d ? d.toLocaleString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
   };
   function normGeneral(src) {
+    const tasa = k => (src[k] === undefined || src[k] === null ? E.DEFAULT_CONFIG[k] : +src[k] || 0);
+    const tc = {};
+    for (const k of Object.keys(src.tiposCambio || {}).sort()) if (+src.tiposCambio[k] > 0) tc[k] = +src.tiposCambio[k];
     return {
       vendedores: (src.vendedores || []).filter(v => v && v.nombre && String(v.nombre).trim()).map(v => ({
         nombre: String(v.nombre).trim(), nivel: v.nivel === 'Senior' ? 'Senior' : 'Junior', meta: +v.meta || 0, modoAnio1: v.modoAnio1 === 'flat' ? 'flat' : 'excedente'
       })),
-      tasaAnio1: +src.tasaAnio1 || 0, tasaAnio2: +src.tasaAnio2 || 0, excluirCancelados: src.excluirCancelados !== false
+      tasaAnio1: +src.tasaAnio1 || 0, tasaAnio2: +src.tasaAnio2 || 0,
+      tasaTransport: tasa('tasaTransport'), tasaLogis: tasa('tasaLogis'), tasaTransfer: tasa('tasaTransfer'), tiposCambio: tc, excluirCancelados: src.excluirCancelados !== false
     };
   }
   function pushGeneral() {

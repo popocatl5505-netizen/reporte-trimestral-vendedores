@@ -39,8 +39,12 @@ REGLAS DEL CÁLCULO
 - Bono Año 1 = tasa Año 1 × (utilidad Año 1 − meta), o × toda la utilidad si
   el modo es "Flat". Bono Año 2 = tasa Año 2 × utilidad Año 2 si cumplió la
   meta; si no, × (utilidad Año 2 − meta). Nunca negativo.
-- La facturación de otras empresas es informativa: el archivo solo trae el
-  total por cliente, sin utilidad ni fecha por factura.
+- Otras empresas: utilidad aproximada = facturado x porcentaje (Transport 15%,
+  Logis 6%, Transfer 10%; se cambian en Configuración). Se suma a la utilidad
+  de Indiana Brokers en Año 1 o Año 2 según la 1ra operación (o alta).
+  Lo facturado en pesos se divide entre el tipo de cambio del primer mes del
+  trimestre. El archivo no trae fechas por factura: solo cuenta si se marca de
+  qué trimestre es y coincide con el que se calcula.
 
 EN LÍNEA (FIREBASE)
 - Proyecto de Firebase: reporte-trimestral-ib. Firestore guarda:

@@ -364,3 +364,8 @@ button.ok-done { color: var(--green); border-color: #bcd3c3; background: var(--g
 .all-done { padding: 14px 16px; border-radius: 10px; background: var(--green-soft); color: var(--green); font-size: 14px; }
 .dec-done { margin-top: 16px; }
 .dec-done summary { cursor: pointer; padding: 8px 0; font-size: 13px; font-weight: 600; color: var(--accent); }
+
+/* Trimestre del archivo de otras empresas */
+.trim { display: block; margin: 8px 0; font-size: 12px; font-weight: 600; }
+.trim select { display: block; width: 100%; margin-top: 4px; }
+.trim.falta select { border-color: #B42318; }

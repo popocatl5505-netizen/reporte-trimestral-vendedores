@@ -529,6 +529,11 @@
     quarter: 3,
     tasaAnio1: 0.10,
     tasaAnio2: 0.05,
+    // % de lo facturado en las otras empresas que se toma como utilidad.
+    tasaTransport: 0.15,
+    tasaLogis: 0.06,
+    tasaTransfer: 0.10,
+    tiposCambio: {},        // 'AAAA-Qn' → pesos por dólar del primer mes del trimestre
     excluirCancelados: true,
     // La lista de vendedores no va en el código: se captura en la app o se importa
     // con «Importar configuración» (archivo .json que se comparte por fuera).
@@ -539,11 +544,61 @@
     asignaciones: {}  // clave cliente → { vendedor, fecha (yyyy-mm-dd) } para clientes sin alta
   };
 
+  // ───────────────────────── otras empresas ─────────────────────────
+  const OTRAS_TASA = { Transport: 'tasaTransport', Logis: 'tasaLogis', Transfer: 'tasaTransfer' };
+  /** A qué empresa del grupo pertenece el renglón ('' = no se reconoce o no lleva porcentaje). */
+  function empresaDe(nombre) {
+    const n = clean(nombre);
+    if (/\bTRANSFER\b/.test(n)) return 'Transfer';
+    if (/\bTRANSPORT ONE\b/.test(n)) return '';      // Transport One ya viene dentro de Indiana Brokers
+    if (/\bLOGIS\b/.test(n)) return 'Logis';
+    if (/\bTRANSPORT\b/.test(n)) return 'Transport';
+    return '';
+  }
+  function monedaDe(m) {
+    const n = clean(m);
+    if (/^(USD|DLS|DLLS|DOLARES|DOLAR|US)$/.test(n)) return 'USD';
+    if (/^(MXP|MXN|MN|M N|PESOS|PESO)$/.test(n)) return 'MXP';
+    return '';
+  }
+  /** Convierte lo facturado en utilidad aproximada (USD). Solo cuenta si el archivo es del trimestre que se calcula. */
+  function valuarOtras(entries, cfg, period, trimestre, avisos) {
+    const clave = period.year + '-Q' + period.quarter;
+    const tc = +((cfg.tiposCambio || {})[clave]) || 0;
+    const delTrimestre = trimestre === clave;
+    const conMonto = entries.filter(e => e.facturado);
+    const faltan = { tc: 0, empresa: 0, moneda: 0, fecha: 0 };
+    for (const e of entries) {
+      e.empresaGrupo = empresaDe(e.empresa);
+      e.monedaTipo = monedaDe(e.moneda);
+      e.cohorte = cohortOf(e.fechaRef, period);
+      e.tasa = e.empresaGrupo ? +cfg[OTRAS_TASA[e.empresaGrupo]] || 0 : 0;
+      e.cuenta = false; e.utilidad = 0;
+      if (!delTrimestre || !e.facturado) continue;
+      if (!e.fechaRef) { faltan.fecha++; continue; }
+      if (!e.empresaGrupo) { faltan.empresa++; continue; }
+      if (!e.monedaTipo) { faltan.moneda++; continue; }
+      if (e.monedaTipo === 'MXP' && !tc) { faltan.tc++; continue; }
+      e.cuenta = true;
+      e.utilidad = e.facturado * e.tasa / (e.monedaTipo === 'MXP' ? tc : 1);
+    }
+    if (conMonto.length && !delTrimestre) {
+      avisos.push('La facturación de otras empresas NO se está sumando al bono: ' + (trimestre ? 'el archivo está marcado como ' + trimestre.slice(5) + ' ' + trimestre.slice(0, 4) : 'falta indicar de qué trimestre es el archivo') +
+        '. Se necesita el archivo solo de ' + period.label + ' (se marca en Calcular, en la casilla «Facturación otras empresas»).');
+    }
+    const mes = MES_LARGO[(period.quarter - 1) * 3].toLowerCase() + ' ' + period.year;
+    if (faltan.tc) avisos.push(faltan.tc + ' cliente(s) de otras empresas facturados en pesos no se sumaron al bono: falta el tipo de cambio de ' + mes + ' (Configuración → Vendedores y bonos).');
+    if (faltan.empresa) avisos.push(faltan.empresa + ' cliente(s) de otras empresas no se sumaron al bono porque la empresa no es Transport, Logis ni Transfer.');
+    if (faltan.moneda) avisos.push(faltan.moneda + ' cliente(s) de otras empresas no se sumaron al bono porque no dice si la moneda es USD o MXP.');
+    if (faltan.fecha) avisos.push(faltan.fecha + ' cliente(s) de otras empresas no se sumaron al bono porque no tienen fecha de alta ni de 1ra operación.');
+    return { trimestre: trimestre || '', delTrimestre, tipoCambio: tc, mes };
+  }
+
   function sum(arr, f) { let s = 0; for (const x of arr) s += f(x); return s; }
   function pct(a, b) { return b ? a / b : 0; }
 
   /**
-   * input: { mensual: sheets[], altas: sheets[], resumen?: sheets[], otras?: sheets[] }
+   * input: { mensual: sheets[], altas: sheets[], resumen?: sheets[], otras?: sheets[], otrasTrimestre?: 'AAAA-Qn' }
    * cfg: ver DEFAULT_CONFIG
    */
   function build(input, cfg) {
@@ -592,6 +647,7 @@
     };
     for (const e of altasEntries) e.vendedor = mapAlta(e.vendedorRaw) || 'SIN VENDEDOR';
     for (const e of otrasEntries) e.vendedor = mapAlta(e.vendedorRaw) || 'SIN VENDEDOR';
+    const otrasInfo = valuarOtras(otrasEntries, cfg, period, input.otrasTrimestre || '', avisos);
     const personasMap = [...new Set(altasEntries.concat(otrasEntries).map(e => e.vendedorRaw).filter(Boolean))]
       .map(r => ({ clave: clean(r), original: r, asignado: mapP(r), decision: decP[clean(r)] || '' }))
       .filter(x => x.asignado && x.clave !== x.asignado)
@@ -718,16 +774,21 @@
       const a1 = mine.filter(g => g.cohorte === 'Año 1');
       const a2 = mine.filter(g => g.cohorte === 'Año 2');
       const cartera = mine.filter(g => g.cohorte === 'Cartera anterior' || g.cohorte === 'Sin alta en reporte');
-      const u1 = sum(a1, g => g.utilidad), u2 = sum(a2, g => g.utilidad);
+      const otras = otrasEntries.filter(e => e.vendedor === canon);
+      // Utilidad que cuenta = Indiana Brokers + utilidad aproximada de Transport / Logis / Transfer.
+      const deOtras = c => sum(otras, e => (e.cuenta && e.cohorte === c ? e.utilidad : 0));
+      const b1 = sum(a1, g => g.utilidad), b2 = sum(a2, g => g.utilidad);
+      const o1 = deOtras('Año 1'), o2 = deOtras('Año 2');
+      const u1 = b1 + o1, u2 = b2 + o2;
       const meta = +v.meta || 0;
       const t1 = +cfg.tasaAnio1, t2 = +cfg.tasaAnio2;
       const cumple = u1 >= meta;
       const bono1 = v.modoAnio1 === 'flat' ? Math.max(u1 * t1, 0) : Math.max((u1 - meta) * t1, 0);
       const bono2 = Math.max(cumple ? u2 * t2 : (u2 - meta) * t2, 0);
-      const otras = otrasEntries.filter(e => e.vendedor === canon);
       const altasQ = altasPeriodo.filter(a => a.vendedor === canon);
       return {
         nombre: v.nombre, canon, nivel: v.nivel, meta, modoAnio1: v.modoAnio1 || 'excedente',
+        utilidadBrokers1: b1, utilidadBrokers2: b2, utilidadOtras1: o1, utilidadOtras2: o2,
         utilidadAnio1: u1, utilidadAnio2: u2, excedente: u1 - meta, cumple: cumple ? 'SI' : 'NO',
         bonoAnio1: bono1, bonoAnio2: bono2, bonoTotal: bono1 + bono2,
         anio1: a1, anio2: a2, cartera, otras, altasQ,
@@ -760,7 +821,7 @@
       config: cfg, period, kpis, avisos,
       rangoDatos: { desde: minF, hasta: maxF, operaciones: ops.length },
       porEjecutivo, vendedores, clientesPorEjecutivo, altasPeriodo, sinAlta, utilidadMensual,
-      otras: otrasEntries, otrasTotales,
+      otras: otrasEntries, otrasTotales, otrasInfo,
       ops, opsQ,
       revision: {
         aproximados: aproximados.sort((a, b) => a.score - b.score || b.ops - a.ops),

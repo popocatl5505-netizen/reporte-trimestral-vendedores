@@ -198,12 +198,27 @@
 
     // ── Bonificación ──
     title(wsBono, 'Bonificación Trimestral — ' + P.label,
-      'Celdas en azul = editables (metas, modo y tasas); todo se recalcula. Año 1 "Excedente": tasa Año 1 sobre (utilidad Año 1 − meta), mínimo $0. Año 1 "Flat": tasa Año 1 sobre toda la utilidad Año 1. Año 2: tasa Año 2 sobre la utilidad Año 2 completa si cumplió la meta de Año 1; si no, sobre (utilidad Año 2 − meta), mínimo $0.', 12);
+      'Celdas en azul = editables (metas, modo y tasas); todo se recalcula. Año 1 "Excedente": tasa Año 1 sobre (utilidad Año 1 − meta), mínimo $0. Año 1 "Flat": tasa Año 1 sobre toda la utilidad Año 1. Año 2: tasa Año 2 sobre la utilidad Año 2 completa si cumplió la meta de Año 1; si no, sobre (utilidad Año 2 − meta), mínimo $0. La utilidad incluye Indiana Brokers + otras empresas (facturado × su porcentaje; pesos ÷ tipo de cambio).', 14);
     put(wsBono, 4, 2, 'Tasa Año 1').font = { bold: true, size: 10 };
     editable(put(wsBono, 4, 3, +R.config.tasaAnio1, FMT.pct));
     put(wsBono, 5, 2, 'Tasa Año 2').font = { bold: true, size: 10 };
     editable(put(wsBono, 5, 3, +R.config.tasaAnio2, FMT.pct));
-    header(wsBono, 7, 2, ['Ejecutivo', 'Nivel', 'Meta trimestral', 'Modo Año 1', 'Utilidad Año 1', 'Excedente', 'Bono Año 1', '¿Cumple?', 'Utilidad Año 2', 'Bono Año 2', 'Bono TOTAL']);
+    const OI = R.otrasInfo || { delTrimestre: false, tipoCambio: 0, mes: '' };
+    const tasaDe = k => (R.config[k] === undefined ? E.DEFAULT_CONFIG[k] : +R.config[k]);
+    [[4, 5, 'Transport', 6, tasaDe('tasaTransport')], [5, 5, 'Logis', 6, tasaDe('tasaLogis')], [4, 8, 'Transfer', 9, tasaDe('tasaTransfer')]].forEach(x => {
+      put(wsBono, x[0], x[1], '% ' + x[2]).font = { bold: true, size: 10 };
+      editable(put(wsBono, x[0], x[3], x[4], FMT.pct));
+    });
+    put(wsBono, 5, 8, 'T. cambio').font = { bold: true, size: 10 };
+    editable(put(wsBono, 5, 9, OI.tipoCambio || null, '0.0000'));
+    if (OI.mes) put(wsBono, 5, 10, 'pesos por dólar, ' + OI.mes);
+    const TASA_CELDA = { Transport: '$F$4', Logis: '$F$5', Transfer: '$I$4' };
+    const OT0 = 5, OTn = Math.max(OT0 + R.otras.length - 1, OT0);
+    const orng = col => q(S.otras) + '!$' + col + '$' + OT0 + ':$' + col + '$' + OTn;
+    // Utilidad aproximada de un renglón de otras empresas; colF = facturado, colM = moneda, colT = porcentaje.
+    const utilOtra = (o, r, colF, colM, colT) => (o.cuenta ? f(colF + r + '*' + colT + r + (o.monedaTipo === 'MXP' ? '/' + q(S.bono) + '!$I$5' : ''), o.utilidad) : 0);
+    const tasaOtra = o => (o.empresaGrupo ? f(q(S.bono) + '!' + TASA_CELDA[o.empresaGrupo], o.tasa) : '—');
+    header(wsBono, 7, 2, ['Ejecutivo', 'Nivel', 'Meta trimestral', 'Modo Año 1', 'Utilidad Año 1', 'Excedente', 'Bono Año 1', '¿Cumple?', 'Utilidad Año 2', 'Bono Año 2', 'Bono TOTAL', 'De otras empresas Año 1', 'De otras empresas Año 2']);
     const B0 = 8;
     const bonoRow = new Map();
     R.vendedores.forEach((v, i) => {
@@ -215,13 +230,15 @@
       const md = put(wsBono, r, 5, v.modoAnio1 === 'flat' ? 'Flat' : 'Excedente'); editable(md);
       md.dataValidation = { type: 'list', allowBlank: false, formulae: ['"Excedente,Flat"'] };
       const name = 'B' + r;
-      put(wsBono, r, 6, f('SUMIFS(' + rng('J') + ',' + rng('B') + ',' + name + ',' + rng('E') + ',"Año 1")', v.utilidadAnio1), FMT.money);
+      put(wsBono, r, 6, f('SUMIFS(' + rng('J') + ',' + rng('B') + ',' + name + ',' + rng('E') + ',"Año 1")+M' + r, v.utilidadAnio1), FMT.money);
       put(wsBono, r, 7, f('F' + r + '-D' + r, v.excedente), FMT.money);
       put(wsBono, r, 8, f('IF(E' + r + '="Flat",MAX(F' + r + '*$C$4,0),MAX(G' + r + '*$C$4,0))', v.bonoAnio1), FMT.money);
       siNo(put(wsBono, r, 9, f('IF(F' + r + '>=D' + r + ',"SI","NO")', v.cumple)), v.cumple);
-      put(wsBono, r, 10, f('SUMIFS(' + rng('J') + ',' + rng('B') + ',' + name + ',' + rng('E') + ',"Año 2")', v.utilidadAnio2), FMT.money);
+      put(wsBono, r, 10, f('SUMIFS(' + rng('J') + ',' + rng('B') + ',' + name + ',' + rng('E') + ',"Año 2")+N' + r, v.utilidadAnio2), FMT.money);
       put(wsBono, r, 11, f('MAX(IF(I' + r + '="SI",J' + r + '*$C$5,(J' + r + '-D' + r + ')*$C$5),0)', v.bonoAnio2), FMT.money);
       put(wsBono, r, 12, f('H' + r + '+K' + r, v.bonoTotal), FMT.money).font = { bold: true, size: 10 };
+      [['M', 13, 'Año 1', v.utilidadOtras1], ['N', 14, 'Año 2', v.utilidadOtras2]].forEach(x =>
+        put(wsBono, r, x[1], f('SUMIFS(' + orng('L') + ',' + orng('B') + ',' + name + ',' + orng('J') + ',"' + x[2] + '")', x[3]), FMT.money));
     });
     const BT = B0 + R.vendedores.length;
     const sumV = k => R.vendedores.reduce((s, v) => s + v[k], 0);
@@ -231,8 +248,10 @@
     put(wsBono, BT, 10, f('SUM(J' + B0 + ':J' + (BT - 1) + ')', sumV('utilidadAnio2')), FMT.money);
     put(wsBono, BT, 11, f('SUM(K' + B0 + ':K' + (BT - 1) + ')', sumV('bonoAnio2')), FMT.money);
     put(wsBono, BT, 12, f('SUM(L' + B0 + ':L' + (BT - 1) + ')', sumV('bonoTotal')), FMT.money);
-    totalRow(wsBono, BT, 2, 12);
-    widths(wsBono, [30, 10, 14, 12, 15, 14, 13, 10, 15, 13, 14]);
+    [['M', 13, 'utilidadOtras1'], ['N', 14, 'utilidadOtras2']].forEach(x =>
+      put(wsBono, BT, x[1], f('SUM(' + x[0] + B0 + ':' + x[0] + (BT - 1) + ')', R.vendedores.reduce((s, v) => s + (v[x[2]] || 0), 0)), FMT.money));
+    totalRow(wsBono, BT, 2, 14);
+    widths(wsBono, [30, 10, 14, 12, 15, 14, 13, 10, 15, 13, 14, 16, 16]);
 
     // ── Dashboard ──
     title(wsDash, 'DASHBOARD EJECUTIVO ' + P.label,
@@ -323,6 +342,12 @@
         if (i === 2) siNo(c, v.cumple);
       });
       ws.getRow(5).height = 26;
+      if (v.utilidadOtras1 || v.utilidadOtras2) {
+        const c = ws.getCell(6, 2), B = q(S.bono) + '!';
+        const t = (a, x) => 'TEXT(' + a + ',"$#,##0.00")' + (x ? '&"' + x + '"' : '');
+        c.value = f('"Incluye otras empresas: "&' + t(B + 'M' + br, ' en Año 1 y ') + '&' + t(B + 'N' + br, ' en Año 2'), 'Incluye otras empresas: $' + v.utilidadOtras1.toFixed(2) + ' en Año 1 y $' + v.utilidadOtras2.toFixed(2) + ' en Año 2');
+        c.font = { italic: true, size: 10, color: { argb: C.gray } };
+      }
       let r = 8;
       const clientTable = (label, rows, withCohort) => {
         section(ws, r, label, 7); r++;
@@ -360,12 +385,13 @@
       if (!v.altasQ.length) { put(ws, r, 2, 'Sin altas en el trimestre').font = { italic: true, size: 10, color: { argb: C.gray } }; r++; }
       r += 2;
       // Otras empresas
-      section(ws, r, 'FACTURACIÓN EN OTRAS EMPRESAS (Transport / Logis / Transfer) · informativa, total del archivo', 7); r++;
-      header(ws, r, 2, ['Cliente', 'Empresa', 'Fecha de alta', '1ra operación', 'Facturado', 'Moneda']); r++;
+      section(ws, r, 'FACTURACIÓN EN OTRAS EMPRESAS (Transport / Logis / Transfer) · ' + (OI.delTrimestre ? 'cuenta para el bono' : 'NO se sumó al bono: el archivo no es solo de ' + P.label), 10); r++;
+      header(ws, r, 2, ['Cliente', 'Empresa', 'Fecha de alta', '1ra operación', 'Facturado', 'Moneda', 'Cohorte', '% utilidad', 'Utilidad aprox. USD']); r++;
       const ofirst = r;
       for (const o of v.otras) {
         put(ws, r, 2, o.cliente); put(ws, r, 3, o.empresa); put(ws, r, 4, jsDate(o.fechaAlta), FMT.date); put(ws, r, 5, jsDate(o.primeraOp), FMT.date);
-        put(ws, r, 6, o.facturado, FMT.money); put(ws, r, 7, o.moneda || '—'); r++;
+        put(ws, r, 6, o.facturado, FMT.money); put(ws, r, 7, o.moneda || '—');
+        put(ws, r, 8, o.cohorte || '—'); put(ws, r, 9, tasaOtra(o), FMT.pct); put(ws, r, 10, utilOtra(o, r, 'F', 'G', 'I'), FMT.money); r++;
       }
       if (!v.otras.length) { put(ws, r, 2, 'Sin registros en el archivo de otras empresas').font = { italic: true, size: 10, color: { argb: C.gray } }; r++; }
       else {
@@ -375,24 +401,32 @@
           put(ws, r, 6, f('SUMIF(G' + ofirst + ':G' + (ofirst + v.otras.length - 1) + ',"' + esc(m) + '",F' + ofirst + ':F' + (ofirst + v.otras.length - 1) + ')', v.otras.filter(o => (o.moneda || '—') === m).reduce((s, o) => s + o.facturado, 0)), FMT.money);
           put(ws, r, 7, m); totalRow(ws, r, 2, 7); r++;
         }
+        const on = ofirst + v.otras.length - 1;
+        for (const c of ['Año 1', 'Año 2']) {
+          put(ws, r, 2, 'UTILIDAD QUE CUENTA · ' + c);
+          put(ws, r, 10, f('SUMIF(H' + ofirst + ':H' + on + ',"' + c + '",J' + ofirst + ':J' + on + ')', v.otras.reduce((s, o) => s + (o.cuenta && o.cohorte === c ? o.utilidad : 0), 0)), FMT.money);
+          totalRow(ws, r, 2, 10); r++;
+        }
       }
-      widths(ws, [48, 15, 14, 14, 14, 14, 26]);
+      widths(ws, [48, 28, 14, 14, 14, 14, 26, 12, 18]);
     }
 
     // ── Otras Empresas ──
     title(wsOtras, 'Facturación en otras empresas (Transport / Logis / Transfer)',
-      'Tal como viene en el archivo de facturación: solo trae el total facturado por cliente (sin costo ni utilidad y sin fecha por factura), por eso es informativo y no entra al cálculo de bono.', 9);
-    header(wsOtras, 4, 2, ['Vendedor', 'Cliente', 'Tipo cliente', 'Empresa', 'Fecha de alta', '1ra operación', 'Facturado', 'Moneda']);
+      OI.delTrimestre ? 'Utilidad aproximada = facturado × porcentaje de la empresa (celdas azules de "Bonificación"); lo facturado en pesos se divide entre el tipo de cambio. Solo Año 1 y Año 2 cuentan para el bono.'
+        : 'Informativo: NO se sumó al bono porque el archivo no está marcado como solo de ' + P.label + '.', 12);
+    header(wsOtras, 4, 2, ['Vendedor', 'Cliente', 'Tipo cliente', 'Empresa', 'Fecha de alta', '1ra operación', 'Facturado', 'Moneda', 'Cohorte', '% utilidad', 'Utilidad aprox. USD']);
     R.otras.forEach((o, i) => {
       const r = 5 + i;
       put(wsOtras, r, 2, o.vendedor); put(wsOtras, r, 3, o.cliente); put(wsOtras, r, 4, o.tipo || ''); put(wsOtras, r, 5, o.empresa);
       put(wsOtras, r, 6, jsDate(o.fechaAlta), FMT.date); put(wsOtras, r, 7, jsDate(o.primeraOp), FMT.date);
       put(wsOtras, r, 8, o.facturado, FMT.money); put(wsOtras, r, 9, o.moneda || '—');
+      put(wsOtras, r, 10, o.cohorte || '—'); put(wsOtras, r, 11, tasaOtra(o), FMT.pct); put(wsOtras, r, 12, utilOtra(o, r, 'H', 'I', 'K'), FMT.money);
     });
     if (!R.otras.length) put(wsOtras, 5, 2, 'No se cargó el archivo de otras empresas');
-    widths(wsOtras, [28, 46, 12, 30, 13, 13, 15, 9]);
+    widths(wsOtras, [28, 46, 12, 30, 13, 13, 15, 9, 16, 11, 18]);
     wsOtras.views = [{ state: 'frozen', ySplit: 4, showGridLines: false }];
-    if (R.otras.length) wsOtras.autoFilter = { from: { row: 4, column: 2 }, to: { row: 4 + R.otras.length, column: 9 } };
+    if (R.otras.length) wsOtras.autoFilter = { from: { row: 4, column: 2 }, to: { row: 4 + R.otras.length, column: 12 } };
 
     // ── Clientes sin alta ──
     title(wsSin, 'Clientes con operaciones que NO aparecen en el reporte de altas (' + P.year + ')',
